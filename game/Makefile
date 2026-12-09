@@ -24,6 +24,17 @@ include $(PVSNESLIB_HOME)/devkitsnes/snes_rules
 # off-by-one fix looked like it did nothing). Track them explicitly.
 src/main.obj: res/ui_tiles.inc res/windowsill.inc res/title_bg.inc res/succulent_01.inc
 
+# soundbank.asm incbin's soundbank.bnk, but smconv (which writes the .bnk) is
+# only triggered by the .asm rule above. After a checkout/merge the tracked
+# .asm can carry an mtime equal to or newer than the .it (same-minute
+# granularity), so make skips the conversion and links a STALE .bnk - the
+# new module silently never reaches the ROM. Chain .asm -> .bnk -> .it so a
+# stale bank always forces a re-conversion.
+$(SOUNDBANK).asm: $(SOUNDBANK).bnk
+$(SOUNDBANK).bnk: $(AUDIOFILES)
+	@echo Compiling Soundbank ...
+	$(SMCONV) $(SMCONVFLAGS) $^
+
 # The prebuilt devkitsnes copy of gfx4snes (as shipped in every upstream release)
 # swaps the red and blue channels of SNES palette output. Use the patched
 # build vendored at ../tools/gfx4snes instead.

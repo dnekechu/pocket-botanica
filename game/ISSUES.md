@@ -7,7 +7,7 @@ A running list of open issues, to-dos, and per-build observations.
 - **Numbering scheme.** Every build gets a sequential **build number**
   (`001`, `002`, …) that matches `game/archive-builds/pocketbotanica.sfc.NNN`.
   Major-revision labels (v0.4, v0.5, v0.6, …) are noted on top of a build when
-  one applies. The next build to be made is **011**.
+  one applies. The next build to be made is **012**.
 - **Open Issues** below is the live backlog (things not yet fixed). Each item
   gets a stable `[#N]` id and a tag. Move an item to a build's section (and mark
   it Fixed) when it ships.
@@ -33,7 +33,35 @@ A running list of open issues, to-dos, and per-build observations.
 
 ## Build Log
 
-### Build 010 — v0.9 (current)
+### Build 011 — v0.10 (current)
+
+- **ROM:** `game/pocketbotanica.sfc` (md5 `f31a9718fa79a0cacfb3e6c47804215d`)
+  = `game/archive-builds/pocketbotanica.sfc.011` = `game/pocketbotanica-v0.10.sfc`
+- **Date:** 2026-12-09
+- **Changes:**
+  - **Music:** new mainline track **"Garden Within"** (PR #1, DevonNekechuk):
+    module `res/pocket_botanica_garden.it`, generator
+    `tools/music/build_garden_it.py`; `main()` `spcLoad()` switched to it;
+    musiclab track table reordered (Garden first, triangle variant dropped).
+  - **Build fix (found while packaging):** `soundbank.asm` incbin's
+    `soundbank.bnk`, but smconv (which writes the .bnk) only fired from the
+    tracked-`.asm` mtime rule — after the merge checkout the .asm looked
+    newer than the .it (same-minute mtimes), smconv was skipped and the ROM
+    linked a **stale dawn-flute bank** (v0.10 ROM was byte-identical to v0.9).
+    Both Makefiles now chain `.asm -> .bnk -> .it` so a stale bank always
+    forces re-conversion.
+  - **Repo hygiene (post-010):** README added (title art, build + pipeline
+    docs); `start.md`/`inspiration.md` local-only; PVSnesLib toolchain
+    untracked + `tools/setup_toolchain.sh` (pinned v4.8.0, sha256-verified);
+    Makefiles resolve `PVSNESLIB_HOME` repo-relative; `linkfile` untracked.
+- **Verification:** game + musiclab build clean; headless snes9x: no
+  asserts, title art 43008/43008 px; bank size 14142 -> 14762 B (garden
+  module embedded); user ear-check pending (harness muted).
+- **Known issues in this build:** #3, #5, #6, #8, #10 (unchanged).
+- **Observations:**
+  - _(user: tack findings here — "Garden Within" first listen)_
+
+### Build 010 — v0.9
 
 - **ROM:** `game/pocketbotanica.sfc` (md5 `85fdd7e932dec304c3b2ff86f2753a0a`)
   = `game/archive-builds/pocketbotanica.sfc.010` = `game/pocketbotanica-v0.9.sfc`

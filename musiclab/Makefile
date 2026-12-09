@@ -19,6 +19,14 @@ AUDIOFILES := ../game/res/pocket_botanica_garden.it res/dawn_flute.it res/pollen
 export SOUNDBANK := soundbank
 SMCONVFLAGS := -s -o $(SOUNDBANK) -V -b 5
 
+# See game/Makefile: soundbank.asm incbin's soundbank.bnk; without this chain
+# a stale .bnk (equal/newer mtimes after checkout) skips smconv and the new
+# module never reaches the ROM.
+$(SOUNDBANK).asm: $(SOUNDBANK).bnk
+$(SOUNDBANK).bnk: $(AUDIOFILES)
+	@echo Compiling Soundbank ...
+	$(SMCONV) $(SMCONVFLAGS) $^
+
 include $(PVSNESLIB_HOME)/devkitsnes/snes_rules
 
 # snes_rules provides the %.sfc link rule and the $(SOUNDBANK).asm rule

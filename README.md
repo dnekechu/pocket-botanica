@@ -8,7 +8,7 @@ toolchain (tcc-816, no raw 65816 asm), with a hand-rolled UI/render layer,
 SPC music played from converted IT modules, and a scripted art pipeline that
 keeps every pixel on a 16-color SNES palette.
 
-**Current release: v0.9 (build 010, 2026-12-09)** — see
+**Current release: v0.10 (build 011, 2026-12-09)** — see
 [`game/ISSUES.md`](game/ISSUES.md) for the build log and open issues; released
 ROMs live in [`game/archive-builds/`](game/archive-builds).
 
