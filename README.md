@@ -63,9 +63,11 @@ Emulator notes: [`EMULATOR.md`](EMULATOR.md).
   in true SNES 4bpp planar format (32 B/tile); see
   [`game/UI_REWORK_STATUS.md`](game/UI_REWORK_STATUS.md) for the PPU details
   and hard-won format facts.
-- **Music**: IT modules are converted to an SPC soundbank at build time
-  (`tools/music/build_dawn_it.py` builds the mainline "First Light" track);
-  `musiclab/` hosts standalone A/B/C listening ROMs for ear-checking tracks.
+- **Music**: IT modules are converted to an SPC soundbank at build time.
+  `python tools/music/build_garden_it.py` regenerates "Garden Within", the
+  32-bar game theme, from the checked-in First Light flute and pad; a soft
+  synthesized pluck and bass support its melody. `musiclab/` hosts a
+  listening ROM for comparing it with First Light and pollen.
 - **Verification**: development uses an instrumented headless snes9x fork for
   frame-accurate captures and VRAM/CGRAM/WRAM dumps (not vendored in this
   repo); the user's emulator remains the ground truth for sound and looks.

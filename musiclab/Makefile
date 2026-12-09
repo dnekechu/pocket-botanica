@@ -15,7 +15,7 @@ export ROMTITLE := MUSIC LAB
 # then add its MOD_ symbol + display name to the tables in src/main.c.
 # NOTE: the soundbank lives in bank 5 (32 KB). Each module costs roughly
 # 7-10 KB of .bnk data — see README.md before adding many tracks.
-AUDIOFILES := res/dawn_flute.it res/dawn.it res/pollen.it
+AUDIOFILES := ../game/res/pocket_botanica_garden.it res/dawn_flute.it res/pollen.it
 export SOUNDBANK := soundbank
 SMCONVFLAGS := -s -o $(SOUNDBANK) -V -b 5
 

@@ -2384,7 +2384,7 @@ int main(void)
      * Calling spcBoot() again later would hang WaitForVBlank(). */
     spcBoot();
     spcSetBank(&SOUNDBANK__);
-    spcLoad(MOD_POCKET_BOTANICA_DAWN_FLUTE);   /* "First Light" flute + sine bed */
+    spcLoad(MOD_POCKET_BOTANICA_GARDEN);   /* "Garden Within" */
 
     /* Bind the console font/tilemap to our VRAM layout, then upload the
      * font. Screen is force-blanked, so the DMA is not dropped.

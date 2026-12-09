@@ -18,8 +18,8 @@ moment; the screen freezes briefly) then `spcPlay(0)`.
 
 | # | Module symbol   | .it file            | What it is |
 |---|-----------------|---------------------|------------|
-| 0 | `MOD_DAWN`      | `res/dawn.it`       | "First Light" — current candidate (morning arpeggio, custom envelope) |
-| 1 | `MOD_CALM`      | `res/calm.it`       | "Succulent Dreams" — v0.7 shipped track (kept as fallback) |
+| 0 | `MOD_POCKET_BOTANICA_GARDEN` | `../game/res/pocket_botanica_garden.it` | "Garden Within" — the new game theme |
+| 1 | `MOD_DAWN_FLUTE` | `res/dawn_flute.it` | "First Light" — flute and sine pad |
 | 2 | `MOD_POLLEN`    | `res/pollen.it`     | original pvsneslib "pollen resurrection" — the machine-gun reference |
 
 ## Adding a track
@@ -34,8 +34,9 @@ moment; the screen freezes briefly) then `spcPlay(0)`.
 ## Size limits
 
 - The soundbank lives in **bank 5 (32 KB)**. Each module costs roughly 7–10 KB
-  of `.bnk` data (BRR-compressed samples + tables). Current bank usage: ~22 KB
-  of 32 KB with the three tracks above → room for ~1 more module.
+  of `.bnk` data (BRR-compressed samples + tables). Current bank usage: ~27 KB
+  of 32 KB with the three tracks above; check the generated size before adding
+  another module.
 - Per-module SPC-side budget (samples + echo): 58 KB (smconv enforces/reports
   this; `MOD_x_SIZE` symbols include the echo reservation, the `.bnk` does not).
 - If you need more tracks than fit: either rebuild with a rotating subset, or
@@ -45,8 +46,9 @@ moment; the screen freezes briefly) then `spcPlay(0)`.
 
 ## Relationship to the game
 
-- `res/*.it` here are **copies** of the candidates in `game/res/` — regenerate
-  or re-copy after changing `tools/music/build_*.py` generators.
+- The new theme is loaded directly from `game/res/`; the older `res/*.it`
+  comparison tracks are copies. Regenerate the theme with
+  `python tools/music/build_garden_it.py` from the repository root.
 - Nothing in this directory affects the shipped game; it exists purely to
   iterate on music (timbre, envelopes, pacing, whole songs) quickly.
 - Music research notes: `../tools/music/PROGRESS.md`.

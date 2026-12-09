@@ -1,6 +1,6 @@
 ;************************************************
 ; snesmod soundbank data                        *
-; total size:      27426 bytes                  *
+; total size:      27710 bytes                  *
 ;************************************************
 
 .include "hdr.asm"

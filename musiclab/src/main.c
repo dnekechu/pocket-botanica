@@ -17,10 +17,10 @@
 extern char SOUNDBANK__;
 
 /* ---- track table: keep in sync with AUDIOFILES in the Makefile ---- */
-static const u16 track_mods[] = { MOD_DAWN_FLUTE, MOD_DAWN, MOD_POLLEN };
+static const u16 track_mods[] = { MOD_POCKET_BOTANICA_GARDEN, MOD_DAWN_FLUTE, MOD_POLLEN };
 static const char *track_names[] = {
+    "Garden Within",
     "First Light (flute)",
-    "First Light (triangle)",
     "Pollen Resur. (original)",
 };
 #define NTRACKS ((u8)(sizeof(track_mods) / sizeof(track_mods[0])))
