@@ -28,12 +28,51 @@ A running list of open issues, to-dos, and per-build observations.
 | #6 | minor | art | open | Art vibrancy/hue refinement backlog: pass shipped in build 010 (v0.9); refinement backlog continues. Wall hue cast still cooler than the v0.5 reference; the on-screen R/B mirror of pipeline PNGs is unresolved; remaining locations still placeholders (#3). Full experiment log, knobs and open items in `tools/art/PROGRESS.md`. |
 | #8 | minor | art | open | Pre-existing artifact: vertical 2px-wide black dashed stripes at x ≡ 3,4 (mod 8), full screen height, over the art layer — visible in user emulator screenshots too, so not harness-only. Suspect systematic zero bits in the `.pic` sheet (index-0 pixels at columns 3-4) or an interlace-like fetch artifact. Present since at least v0.6; investigate with the art pipeline pass (#6). |
 | #10 | cosmetic | render | open | The text layer carries VOffset=1 (library default), so text/panels sit 1 px higher than the art grid. Both text and panel cells share the layer, so the UI is internally consistent and the shift is visually negligible; zero it (consoleSetTextOffset / BG1OInMode) if a future screen needs pixel-precise alignment with art. |
+| #11 | major | logic | open | **Forest clear-cut stall:** after felling all but one tree the last tree cannot be chopped — A presses go unresponsive (observed: 4 trees, 3 downed, the 4th frozen at health 2 with chops no longer registering). Found while verifying the transition screen during build-012 prep. The forest chop logic is byte-identical to v0.10 (`git diff` clean), so this is **pre-existing, not a perf regression** — but it blocks the clear-cut → transition reward flow. Needs ground-truth confirmation on a real emulator + a logic fix. |
+| #12 | minor | logic | **closed (misdiagnosis)** | **Lag-frame input drops:** the original observations were a headless-harness artifact — script `DUMP=` lines clobbered the injected button mask mid-frame (#15), not the game. User emulator re-test at v0.11 shows no drops. The library ISR still skips pad reads on lag frames, but retained mode (1.00 f/iter) makes those rare; if drops ever recur, latch pad state in the ISR unconditionally or edge-detect from a persistent snapshot. |
+| #13 | minor | render | open | **Screen-entry redraw hitch:** entering a screen redraws the whole text layer (2 KB memset + panel stamp + text + 0x800 DMA ≈ 66k ops, up to ~5 frames worst case), a brief hitch measured as transient 1.1–2.0 f/iter on entry/input frames. Steady state is 1.00. Could spread a redraw across frames or pre-render static screens to hide it. |
+| #14 | major | render | **fixed (user-confirmed, v0.11)** | **Forest minigame never displays + save-select freeze over windowsill (user-reported):** ROOT CAUSE FOUND (was not a DMA-channel interaction): `text_commit()` DMAs the 2 KB text map from main-loop context, but the loop's phase vs vblank is not stable across screens — `load_background()`'s `setScreenOn()` contains a blocking `WaitForVBlank()`, which leaves the loop top landing mid-active-display on some transitions (traced: commit DMA executed at V_Counter=155 vs 226 on working screens). Emulators (snes9x and friends block invalid VRAM access by default) **silently discard VRAM writes that land during active display**, so the map DMA was issued, completed on channel 0, and wrote nothing — the text layer stayed frozen on the previous screen while the art layer updated. Fix: the map DMA is deferred to the vblank NMI (`txt_dma_pending` flag; `vblank_idle()` runs the `dmaCopyVram`), which always fires inside vblank. Verified headless with blocking ON: save-select→hub and hub→forest commits now land; water ANIM micro-updates and 1.00 f/iter unchanged. |
+| #16 | major | logic | **fixed (user-confirmed, v0.11)** | **Forest minigame invisible + forest/shop panel sizing (user-reported, 2nd screenshot round):** ROOT CAUSE of the missing trees: pvsneslib `oamSet(id,...)`/`oamSetEx(id,...)` take the sprite id as a **byte offset into oamMemory (sprite index * 4)** (see `oamGetX(id) = oamMemory[id+0]`), but every call site passed the raw index — all 8 forest writes (and hub/water plant writes) collided into sprite 0, so at most one sprite ever reached the PPU. Fixed all call sites (`i * 4`, `slot * 4`, `sprite_idx * 4`, `forest_target * 4`). Also resized the border-only h=2 forest panels to real interiors (`text_panel(3,0,19,4)` + `(3,21,10,3)`, text on rows 1/2/22) and the shop panels to match their text rows (header 4 rows, merchant 5, list 7 at col 18, detail 3, footer 5; labels moved to col 20, cursor col 19). Verified headless: 4 distinct tree sprites in OAM + rendered; shop panels match content; "B:leave" fully visible. Note: forest "trees" render with the only existing plant sprite (succulent_01) — dedicated tree art is a future art task. |
+| #17 | minor | render | open | **Forest tree art:** forest minigame draws its trees with `plant_gfx_offset(0,0)` (succulent_01), so "trees" look like potted succulents. Acceptable as placeholder; needs dedicated tree/sapling sprite art when the sprite sheet grows. |
+| #15 | minor | tooling | open | **Headless harness script bug (found while debugging #14):** `DUMP=` script lines share frame slots with button events and were zeroing the injected button mask mid-frame, so any press coinciding with a dump never reached the game — misdiagnosed earlier as lag-frame input drops (#12). Fixed in the harness (DUMP-only events no longer clobber the mask). Also: `ALLOW_INVALID_VRAM` env var added to toggle `BlockInvalidVRAMAccess`, and joypad/NMI traces gated behind `REGTRACE`. Headless input scripts must hold buttons ≥4 frames (lag frames still skip ISR pad reads). |
 
 ---
 
 ## Build Log
 
-### Build 011 — v0.10 (current)
+### Build 012 — v0.11 (current)
+
+- **ROM:** `game/pocketbotanica.sfc` (md5 `51cab06dfe3e3896733db3ca69377847`)
+  = `game/archive-builds/pocketbotanica.sfc.012` = `game/pocketbotanica-v0.11.sfc`
+- **Date:** 2026-12-10 — approved by user (emulator re-test of the freeze,
+  forest and shop fixes passed).
+- **Changes:**
+  - **Fix #14 + save-select freeze:** text-map commit DMA deferred to the
+    vblank NMI (`txt_dma_pending` + `vblank_idle()` performs the
+    `dmaCopyVram`). Root cause: main-loop-context commits can execute
+    mid-active-display (loop phase drifts after `load_background()`'s
+    blocking `setScreenOn()`), and emulators discard VRAM writes during
+    active display — the text layer froze on the previous screen while
+    art updated. See #14.
+  - **Hub status panel resize** (pre-existing since v0.10): `text_panel(1,0,18,2)`
+    (two border rows, no interior) → `text_panel(1,0,18,4)` with text on
+    rows 1-2.
+  - **OAM sprite-id fix (#16):** every `oamSet`/`oamSetEx` call site now
+    passes `index * 4` (pvsneslib ids are byte offsets). Previously all
+    plant/tree sprites collided into sprite 0 — forest minigame showed no
+    trees and hub/water showed at most one plant sprite.
+  - **Forest + shop panel sizing (#16):** border-only panels replaced with
+    interiors that match their text rows; shop item list/cursor/labels
+    repositioned to fit the 32-col screen.
+  - Retained-mode rollout, diagnostics cleanup, `vblank_idle` NMI and the
+    rest of the build-012 prep carry over from the perf work
+    (see PERF_STATUS.md).
+- **Verification (headless, blocking ON = emulator default):**
+  title→save-select→hub commits land (frame-traced: title text out of VRAM,
+  hub text in at +8 frames); hub→forest commits land (#14); water ANIM
+  micro-updates land every 4 frames; steady 1.00 f/iter on hub/forest/water;
+  ROM exactly 262144 B, 7 pre-existing qualifier warnings only.
+### Build 011 — v0.10
 
 - **ROM:** `game/pocketbotanica.sfc` (md5 `f31a9718fa79a0cacfb3e6c47804215d`)
   = `game/archive-builds/pocketbotanica.sfc.011` = `game/pocketbotanica-v0.10.sfc`
@@ -59,7 +98,8 @@ A running list of open issues, to-dos, and per-build observations.
   module embedded); user ear-check pending (harness muted).
 - **Known issues in this build:** #3, #5, #6, #8, #10 (unchanged).
 - **Observations:**
-  - _(user: tack findings here — "Garden Within" first listen)_
+  - **(user, build-012 prep) "Music is good."** — "Garden Within" ear-check PASSED on the
+    user's emulator; the track is accepted as the mainline theme. Music item closed.
 
 ### Build 010 — v0.9
 

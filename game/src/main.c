@@ -26,6 +26,7 @@
 ---------------------------------------------------------------------------------*/
 #include <snes.h>
 #include <snes/input.h>
+#include <string.h>
 
 #include "soundbank.h"
 #include "res/ui_tiles.inc"
@@ -740,6 +741,61 @@ static u16 bg_map_size;
  * tile after consoleDrawText() has written the glyph cells. */
 static u8 panel_rects[8][4];
 static u8 panel_nrects;
+static u8 text_cleared;  /* text_overlay() wiped the map since last commit */
+
+/*---------------------------------------------------------------------------
+ * Retained-mode text layer (perf).
+ *
+ * The 32x32 text tilemap (scr_txt_font_map) persists in WRAM between frames.
+ * A screen redraws it (text_overlay + text_panel + consoleDrawText) only when
+ * its displayed content changes, signalled by text_gen != text_gen_drawn;
+ * otherwise the whole clear + panel + text pass is skipped and text_commit()
+ * skips the map DMA too (no dirty flags), so the main loop holds 60 Hz.
+ * Previously every screen re-cleared the 2 KB map and re-stamped its static
+ * panels every frame, overrunning the frame budget on panel-heavy screens
+ * (save-slot ran at 30 Hz: memset ~3.1k + panel ~3.6k ops/frame on top of
+ * ~7.9k ISR/loop ops).
+ *
+ * text_gen is bumped by:
+ *   - text_screen_sync(): any change of game_state / title_substate / hub_mode
+ *     (screen transitions - covers every enter/exit automatically),
+ *   - a fresh button press in the active screen (input-driven changes such as
+ *     a cursor move),
+ *   - a timer crossing that shows/hides an element (e.g. the reveal banner).
+ * Per-frame side effects (timer ticks) run OUTSIDE the gated render and
+ * invalidate only on the crossing that changes what is on screen.
+ *---------------------------------------------------------------------------*/
+static u16 text_gen = 1;
+static u16 text_gen_drawn = 0;
+
+static void text_invalidate(void)
+{
+    text_gen++;
+}
+
+static u8 text_needs_draw(void)
+{
+    return (u8)(text_gen != text_gen_drawn);
+}
+
+/* Screen-identity tracker: invalidates the text layer whenever the active
+ * screen changes so a newly entered screen always draws, even if no button
+ * was pressed that frame. Called once per frame from the main loop. */
+static u8 txt_id_gs = 0xFF;
+static u8 txt_id_ts = 0xFF;
+static u8 txt_id_hm = 0xFF;
+
+static void text_screen_sync(void)
+{
+    if (game_state != txt_id_gs || title_substate != txt_id_ts ||
+        hub_mode != txt_id_hm)
+    {
+        txt_id_gs = game_state;
+        txt_id_ts = title_substate;
+        txt_id_hm = hub_mode;
+        text_invalidate();
+    }
+}
 
 
 /* v0.5 rendering fix: copy a gfx4snes .map into scratch, patching every
@@ -820,8 +876,8 @@ static void clear_oam(void)
 {
     u8 i;
     for (i = 0; i < 64; i++) {
-        oamSet(i, 255, 255, 0, 0, 0, 0, 0);
-        oamSetEx(i, OBJ_SMALL, OBJ_HIDE);
+        oamSet(i * 4, 255, 255, 0, 0, 0, 0, 0);
+        oamSetEx(i * 4, OBJ_SMALL, OBJ_HIDE);
     }
 }
 
@@ -862,22 +918,21 @@ static void video_init(void)
  * the screen blank and re-uploaded the font mid-frame -> flicker.) */
 static void text_overlay(void)
 {
-    u16 *map = (u16 *)scr_txt_font_map;
-    u16 n = 0x800 / 2;
-
-    while (n != 0) {
-        *map++ = 0;
-        n--;
-    }
+    /* Clear the 2 KB map with memset (cheapest form of the clear; the old
+     * hand loop cost the same but read worse). */
+    memset(scr_txt_font_map, 0, 0x800);
 
     /* The panel lives in this map now, so clearing it also clears last
      * frame's panel cells; text_panel() re-patches whichever rects this
      * frame needs. */
     panel_nrects = 0;
 
-    /* Mark the map dirty so consoleVblank() DMAs the cleared map even on
-     * screens that draw no text (e.g. the title, whose art has its own). */
-    scr_txt_dirty = 1;
+    /* The cleared map must reach VRAM even on screens that draw no text
+     * (e.g. the title, whose art has its own), so flag one commit. We
+     * deliberately do NOT set scr_txt_dirty: that is the library's
+     * "consoleDrawText ran" signal, and text_commit() uses it to decide
+     * whether the map changed since the last commit. */
+    text_cleared = 1;
 }
 
 /* Box tile indices are text-layer-relative; ui_box_tiles[] order (generated)
@@ -898,39 +953,92 @@ static void text_overlay(void)
  * handler is pointed at a scratch VRAM tilemap (VRAM_TEXT_SCRATCH) so a
  * long render that overruns into vblank cannot DMA a half-built map over
  * the visible one. */
+/* Text-map DMA pending flag: text_commit() (main-loop context) fills the
+ * panel rects and sets this; the NMI handler below performs the actual
+ * dmaCopyVram. The DMA must run inside vblank: emulators (snes9x and
+ * friends block invalid VRAM access by default) silently discard VRAM
+ * writes that land during active display, and the main loop's phase
+ * relative to vblank is not stable across screens - load_background()'s
+ * blocking setScreenOn() (its internal WaitForVBlank) leaves the loop top
+ * landing mid-frame on some transitions, so a main-loop-context commit
+ * DMA was dropped and the text layer froze on the previous screen (ISSUES
+ * #14 and the save-select-over-windowsill freeze). The NMI fires exactly
+ * at vblank, so a DMA triggered here always lands. 0x800 bytes transfers
+ * in a few thousand cycles, far inside the ~37-line vblank. */
+static u8 txt_dma_pending = 0;
+
+/* Custom VBlank handler: replaces the library's consoleVblank().
+ *
+ * consoleVblank() re-DMAs the whole 0x800 text map into the scratch
+ * tilemap whenever scr_txt_dirty is set (consoleDrawText sets it). The
+ * game never reads that scratch copy - text_commit() below DMAs the map
+ * to the visible tilemap - so the library's transfer is pure waste: ~16k
+ * cycles of bus time inside the ISR on every dirty frame. That shrank the
+ * main loop's per-frame budget from ~40k cycles to ~24k; once the loop
+ * body exceeded the shrunken budget the vblank NMI was consumed mid-body
+ * and whole frames were dropped (the main loop measured 18-26 Hz instead
+ * of 60 Hz). This handler gives the budget back: it only runs the pending
+ * text-map DMA (see txt_dma_pending), and the ISR still does the OAM
+ * transfer and the joypad scan itself, so sprites and input are unaffected. */
+static void vblank_idle(void)
+{
+    if (txt_dma_pending)
+    {
+        txt_dma_pending = 0;
+        dmaCopyVram(scr_txt_font_map, VRAM_TEXT_MAP, 0x800);
+    }
+}
+
 static void text_commit(void)
 {
     u8 r;
 
-    /* Clear the dirty flag FIRST: the vblank NMI can fire while this commit
-     * is in flight and would reprogram DMA channel 0 for its own transfer.
-     * The flag is set again by consoleDrawText() during the next frame. */
-    scr_txt_dirty = 0;
-
-    /* Fill leftover empty cells inside each panel rect with the fill tile.
-     * "Empty" is (cell & 0x1FFF) == 0: a cleared cell (0) or a space that
-     * consoleDrawText() wrote as tile 0 | priority (0x2000). Tile 0 is blank
-     * by design (cleared cells outside panels must show the art), so spaces
-     * inside panels need this fixup or art bleeds through them. Glyph cells
-     * already carry their own navy backing and border cells keep their box
-     * tile, so the box reads as one opaque field. */
+    /* Only push the map when something changed since the last commit:
+     * consoleDrawText() sets scr_txt_dirty, text_panel() leaves panel
+     * rects behind, and text_overlay() sets text_cleared. Idle frames
+     * (title waiting for input, etc.) skip the 0x800-byte DMA entirely -
+     * it costs ~16k cycles of bus time and the main loop only has ~40k
+     * cycles per frame before it starts dropping whole frames (see
+     * vblank_idle()). */
+    if (scr_txt_dirty || panel_nrects || text_cleared)
     {
-        u16 *map = (u16 *)scr_txt_font_map;
-        for (r = 0; r < panel_nrects; r++) {
-            u8 y = panel_rects[r][0], x = panel_rects[r][1];
-            u8 w = panel_rects[r][2], h = panel_rects[r][3];
+        /* Fill leftover empty cells inside each panel rect with the fill
+         * tile. "Empty" is (cell & 0x1FFF) == 0: a cleared cell (0) or a
+         * space that consoleDrawText() wrote as tile 0 | priority (0x2000).
+         * Tile 0 is blank by design (cleared cells outside panels must show
+         * the art), so spaces inside panels need this fixup or art bleeds
+         * through them. Glyph cells already carry their own navy backing and
+         * border cells keep their box tile, so the box reads as one opaque
+         * field. Runs only on commit frames; panel_nrects is 0 on screens
+         * (e.g. water ANIM micro-updates) that drew no panel this frame. */
+        {
+            u16 *map = (u16 *)scr_txt_font_map;
             u8 rr, cc;
             u16 *cell;
-            for (rr = 0; rr < h; rr++)
-                for (cc = 0; cc < w; cc++) {
-                    cell = &map[(u16)(y + rr) * 32 + (x + cc)];
-                    if ((*cell & 0x1FFF) == 0)
-                        *cell = BOX_FILL;
-                }
+            for (r = 0; r < panel_nrects; r++) {
+                u8 y = panel_rects[r][0], x = panel_rects[r][1];
+                u8 w = panel_rects[r][2], h = panel_rects[r][3];
+                for (rr = 0; rr < h; rr++)
+                    for (cc = 0; cc < w; cc++) {
+                        cell = &map[(u16)(y + rr) * 32 + (x + cc)];
+                        if ((*cell & 0x1FFF) == 0)
+                            *cell = BOX_FILL;
+                    }
+            }
         }
+        /* Defer the transfer to the vblank NMI (vblank_idle): a DMA
+         * triggered here can land mid-active-display when the loop phase
+         * drifts, and those writes are discarded by emulators that block
+         * invalid VRAM access. See txt_dma_pending. */
+        txt_dma_pending = 1;
     }
 
-    dmaCopyVram(scr_txt_font_map, VRAM_TEXT_MAP, 0x800);
+    /* Consume the change flags. The vblank NMI no longer programs DMA
+     * channel 0 (vblank_idle), so the old "clear dirty FIRST to win the
+     * race against consoleVblank" ordering is no longer needed. */
+    scr_txt_dirty = 0;
+    text_cleared = 0;
+    panel_nrects = 0;
 }
 
 /* Text panels (v0.9: FFVI-style boxes in the text tilemap, 4bpp tiles)
@@ -971,26 +1079,40 @@ static const u16 text_pal_ext[16] = {
 static void text_panel(u8 x, u8 y, u8 w, u8 h)
 {
     u16 *map = (u16 *)scr_txt_font_map;
+    u16 *row, *p;
     u8 r, c;
-    u16 t;
 
     if (w < 2 || h < 2) return;
     if ((u8)(x + w) > 32) w = (u8)(32 - x);
     if ((u8)(y + h) > 28) h = (u8)(28 - y);
 
+    /* PERF: the old per-cell 9-way border if/else + index recompute was the
+     * frame-budget killer. tcc emitted ~300 instructions per cell (sep/rep
+     * mode-switch serialization, ~1.8k cycles/cell measured), so a 22x9 panel
+     * cost ~2 frames of lag per redraw. Instead: (1) fill the whole rect with
+     * BOX_FILL in a tight branchless loop (one indexed store per cell, no
+     * branching), then (2) stamp only the 58 border cells. Identical pixels,
+     * a fraction of the work. Row base is hoisted per-row (*32 runs 9x, not
+     * 198x). */
     for (r = 0; r < h; r++) {
-        for (c = 0; c < w; c++) {
-            if (r == 0 && c == 0)              t = BOX_CTL;
-            else if (r == 0 && c == w - 1)     t = BOX_CTR;
-            else if (r == h - 1 && c == 0)     t = BOX_CBL;
-            else if (r == h - 1 && c == w - 1) t = BOX_CBR;
-            else if (r == 0)                   t = BOX_TOP;
-            else if (r == h - 1)               t = BOX_BOT;
-            else if (c == 0)                   t = BOX_LEFT;
-            else if (c == w - 1)               t = BOX_RIGHT;
-            else                               t = BOX_FILL;
-            map[(u16)(y + r) * 32 + (x + c)] = t;
-        }
+        p = &map[(u16)((u16)y + r) * 32 + x];
+        for (c = 0; c < w; c++)
+            *p++ = BOX_FILL;
+    }
+    /* top + bottom rows, corners included */
+    row = &map[(u16)y * 32 + x];
+    row[0] = BOX_CTL;
+    row[w - 1] = BOX_CTR;
+    for (c = 1; c < w - 1; c++) row[c] = BOX_TOP;
+    row = &map[(u16)((u16)y + h - 1) * 32 + x];
+    row[0] = BOX_CBL;
+    row[w - 1] = BOX_CBR;
+    for (c = 1; c < w - 1; c++) row[c] = BOX_BOT;
+    /* left + right columns between the corners */
+    for (r = 1; r < h - 1; r++) {
+        row = &map[(u16)((u16)y + r) * 32 + x];
+        row[0] = BOX_LEFT;
+        row[w - 1] = BOX_RIGHT;
     }
     if (panel_nrects < 8) {
         panel_rects[panel_nrects][0] = y;
@@ -1053,16 +1175,16 @@ static void draw_loc_sprites(u8 loc)
         if (row >= 2) row = 1;
         if (col >= GRID_COLS) col = GRID_COLS - 1;
 
-        oamSet(sprite_idx, slot_x[col] - 8, slot_y[row] - 16, 3,
+        oamSet(sprite_idx * 4, slot_x[col] - 8, slot_y[row] - 16, 3,
                0, 0, plant_gfx_offset(sp, st), 0);
-        oamSetEx(sprite_idx, OBJ_SMALL, OBJ_SHOW);
+        oamSetEx(sprite_idx * 4, OBJ_SMALL, OBJ_SHOW);
         sprite_idx++;
     }
 
     for (slot = (u8)sprite_idx; slot < 8; slot++)
     {
-        oamSet(slot, 255, 255, 0, 0, 0, 0, 0);
-        oamSetEx(slot, OBJ_SMALL, OBJ_HIDE);
+        oamSet(slot * 4, 255, 255, 0, 0, 0, 0, 0);
+        oamSetEx(slot * 4, OBJ_SMALL, OBJ_HIDE);
     }
 }
 
@@ -1160,14 +1282,22 @@ static void title_update(void)
             bgSetEnable(1);              /* sleep's clear_bg() disables BG2 */
             setScreenOn();
 
+            /* Wipe the text map once for the title screen: the previous
+             * state (or the previous boot) may have left panel cells in
+             * it. Case 1 draws no text, so it does not clear per-frame -
+             * idle frames then skip the text DMA and the loop runs at
+             * the full 60 Hz. */
+            text_overlay();
+
             title_substate = 1;
             break;
 
         case 1: /* Title, wait for button. The supplied title art already
                    contains the logo and "Press Any Button To Start", so the
-                   text layer is cleared and left empty. */
-            text_overlay();
-
+                   text layer is cleared (once, by case 0 or by the KEY_B
+                   return from case 2) and left empty. Nothing is drawn
+                   here, so no per-frame text_overlay(): idle frames skip
+                   the text DMA and the loop runs at the full 60 Hz. */
             if (pads & (KEY_A | KEY_START))
             {
                 title_cursor = 0;
@@ -1177,26 +1307,36 @@ static void title_update(void)
 
         case 2: /* Save slot select */
         {
-            text_overlay();
-            text_panel(5, 7, 22, 9);     /* centered: (32-22)/2 = 5 */
-            consoleDrawText(7, 8, "Choose a save slot:");
-
-            for (i = 0; i < 2; i++)
+            /* Retained mode: redraw only when the content changed (cursor
+             * move, or first entry - text_screen_sync() invalidates on entry).
+             * Idle frames skip the 2 KB clear + panel + text entirely. */
+            if (text_needs_draw())
             {
-                has = slot_probe_day(i);
-                if (i == title_cursor)
-                {
-                    if (has) consoleDrawText(7, 10 + i, "Slot %d: Day %d", i + 1, has);
-                    else consoleDrawText(7, 10 + i, "Slot %d: empty", i + 1);
-                }
-                else
-                {
-                    if (has) consoleDrawText(9, 10 + i, "Slot %d: Day %d", i + 1, has);
-                    else consoleDrawText(9, 10 + i, "Slot %d: empty", i + 1);
-                }
-            }
-            consoleDrawText(6, 14, "A: choose   B: back");
+                text_gen_drawn = text_gen;
+                text_overlay();
+                text_panel(5, 7, 22, 9);     /* centered: (32-22)/2 = 5 */
+                consoleDrawText(7, 8, "Choose a save slot:");
 
+                for (i = 0; i < 2; i++)
+                {
+                    has = slot_probe_day(i);
+                    if (i == title_cursor)
+                    {
+                        if (has) consoleDrawText(7, 10 + i, "Slot %d: Day %d", i + 1, has);
+                        else consoleDrawText(7, 10 + i, "Slot %d: empty", i + 1);
+                    }
+                    else
+                    {
+                        if (has) consoleDrawText(9, 10 + i, "Slot %d: Day %d", i + 1, has);
+                        else consoleDrawText(9, 10 + i, "Slot %d: empty", i + 1);
+                    }
+                }
+                consoleDrawText(6, 14, "A: choose   B: back");
+            }
+
+            /* A cursor move changes the display; invalidate so the next frame
+             * redraws. (B/A exits are covered by text_screen_sync().) */
+            if (pads & (KEY_UP | KEY_DOWN)) text_invalidate();
 
             if (pads & KEY_UP)
             {
@@ -1208,6 +1348,7 @@ static void title_update(void)
             }
             else if (pads & KEY_B)
             {
+                text_overlay();   /* wipe the slot UI before case 1 redraws nothing */
                 title_substate = 1;
             }
             else if (pads & KEY_A)
@@ -1232,12 +1373,18 @@ static void title_update(void)
 
         case 3: /* Continue or new game for the chosen slot */
         {
-            has = slot_probe_day(save_slot);
-            text_overlay();
-            text_panel(2, 9, 28, 5);
-            consoleDrawText(4, 10, "Slot %d: Day %d", save_slot + 1, has);
-            consoleDrawText(4, 12, "A: Continue   B: New game");
-
+            /* Static screen: drawn once on entry (text_screen_sync()
+             * invalidates on the 2->3 transition), then idle frames skip the
+             * redraw entirely. No in-screen cursor, so no manual invalidate. */
+            if (text_needs_draw())
+            {
+                text_gen_drawn = text_gen;
+                has = slot_probe_day(save_slot);
+                text_overlay();
+                text_panel(2, 9, 28, 5);
+                consoleDrawText(4, 10, "Slot %d: Day %d", save_slot + 1, has);
+                consoleDrawText(4, 12, "A: Continue   B: New game");
+            }
 
             if (pads & KEY_A)
             {
@@ -1342,42 +1489,65 @@ static void hub_main_update(void)
     if (pads & KEY_L) travel_loc(-1);
     if (pads & KEY_R) travel_loc(+1);
 
-    /* Render: plants as sprites (up to 8), menu as text */
-    clear_oam();
-    draw_loc_sprites(cur_loc);
+    /* Retained mode: a cursor move or travel changes the display; invalidate
+     * so the next frame redraws. (Mode entry returned above; text_screen_sync()
+     * covers hub_mode/game_state transitions.) */
+    if (pads & (KEY_UP | KEY_DOWN | KEY_L | KEY_R)) text_invalidate();
 
-    /* Bug 4 fix: consoleDrawText coordinates are character units
-     * (32 cols x 28 rows, 0..31 / 0..27). v0.4 drew the menu at rows
-     * 24..29, putting "Forest" and "Sleep" off-screen. Menu now sits
-     * at rows 20..25. */
-    text_overlay();
-    text_panel(1, 0, 18, 2);            /* status line */
-    text_panel(1, 19, 25, 9);           /* menu + footer */
-    consoleDrawText(2, 0, "Day %d   Dew: %d", save->day, save->dew);
-    consoleDrawText(2, 1, location_name[cur_loc]);
-
-    for (i = 0; i < MENU_COUNT; i++)
-    {
-        if (i == menu_cursor) {
-            consoleDrawText(2, 20 + i, ">");
-            consoleDrawText(4, 20 + i, menu_text[i]);
-        } else {
-            consoleDrawText(4, 20 + i, menu_text[i]);
-        }
-    }
-    consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
-
-    /* Location reveal banner (SPEC 5) */
+    /* Reveal banner timer ticks every frame (side effect, runs outside the
+     * gated render); only the crossing to 0 - the banner disappearing - changes
+     * the display, so invalidate then. The banner APPEARS via enter_hub
+     * (game_state change -> sync) or travel (L/R -> invalidate above). */
     if (reveal_timer > 0)
     {
         reveal_timer--;
-        text_panel(3, 8, 24, 6);
-        consoleDrawText(6, 9, "---------");
-        consoleDrawText(4, 10, location_name[reveal_loc]);
-        if (reveal_new) {
-            consoleDrawText(4, 11, "New location unlocked!");
+        if (reveal_timer == 0) text_invalidate();
+    }
+
+    /* Render: plants as sprites (up to 8), menu as text. Sprites are cheap and
+     * depend on the current location, so refresh them every frame; only the
+     * text layer (the expensive part) is gated. */
+    clear_oam();
+    draw_loc_sprites(cur_loc);
+
+    if (text_needs_draw())
+    {
+        text_gen_drawn = text_gen;
+        /* Bug 4 fix: consoleDrawText coordinates are character units
+         * (32 cols x 28 rows, 0..31 / 0..27). v0.4 drew the menu at rows
+         * 24..29, putting "Forest" and "Sleep" off-screen. Menu now sits
+         * at rows 20..25. */
+        text_overlay();
+        /* Status line: a 2-row panel (h=2) is just two border rows with no
+         * interior, so the two text lines overwrote the top/bottom borders
+         * (box looked cut off). Size it border + 2 text rows + border. */
+        text_panel(1, 0, 18, 4);            /* status line */
+        text_panel(1, 19, 25, 9);           /* menu + footer */
+        consoleDrawText(2, 1, "Day %d   Dew: %d", save->day, save->dew);
+        consoleDrawText(2, 2, location_name[cur_loc]);
+
+        for (i = 0; i < MENU_COUNT; i++)
+        {
+            if (i == menu_cursor) {
+                consoleDrawText(2, 20 + i, ">");
+                consoleDrawText(4, 20 + i, menu_text[i]);
+            } else {
+                consoleDrawText(4, 20 + i, menu_text[i]);
+            }
         }
-        consoleDrawText(6, 12, "---------");
+        consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
+
+        /* Location reveal banner (SPEC 5) */
+        if (reveal_timer > 0)
+        {
+            text_panel(3, 8, 24, 6);
+            consoleDrawText(6, 9, "---------");
+            consoleDrawText(4, 10, location_name[reveal_loc]);
+            if (reveal_new) {
+                consoleDrawText(4, 11, "New location unlocked!");
+            }
+            consoleDrawText(6, 12, "---------");
+        }
     }
 
 }
@@ -1617,7 +1787,17 @@ static void arrange_update(void)
         }
     }
 
-    arrange_render();
+    /* Retained mode: any press can move the cursor, change the substate or
+     * change slot contents - all of those change the display, so a press
+     * invalidates. Substate/hub_mode transitions are also covered by
+     * text_screen_sync(); the B-exit returns above before rendering. */
+    if (pads) text_invalidate();
+
+    if (text_needs_draw())
+    {
+        text_gen_drawn = text_gen;
+        arrange_render();
+    }
 }
 
 /*===============================================================================
@@ -1683,6 +1863,48 @@ static void water_render(void)
 
 }
 
+/* Retained-mode water: the WATER_ANIM droplet animation would need a full
+ * text redraw every frame for 45 frames (measured ~5 frames per full redraw
+ * - far over budget). Instead the droplets are micro-updated: three cells
+ * move every 4 frames (phase = water_timer/4), so each step writes one
+ * space + one glyph cell straight into the WRAM text map and flags the map
+ * dirty; text_commit() then DMAs the map. No memset, no panel re-stamp. */
+static u8 water_prev_dr[3];
+
+static void water_droplet_cell(u16 *map, u8 row, u8 col, u8 ch)
+{
+    map[(u16)row * 32 + (u16)col] = (ch == ' ') ? 0x2000
+                                : (u16)((ch - 0x20) | 0x2000);
+}
+
+static void water_anim_step(u8 loc)
+{
+    u16 *map = (u16 *)scr_txt_font_map;
+    u8 ph = (u8)(water_timer / 4);
+    u8 k, dr, col;
+    u8 moved = 0;
+    (void)loc;
+
+    /* Plants were drawn by the ANIM-entry full render (water_render's ANIM
+     * branch) and OAM persists between draws - do NOT rewrite OAM here:
+     * pvsneslib's oamSet/oamSetEx port writes cost ~10k ops per clear_oam+
+     * draw_loc_sprites pass, which alone pushed this step over the frame
+     * budget (measured 2.0 f/iter with it, 1.0 without). */
+    for (k = 0; k < 3; k++)
+    {
+        dr = (u8)(2 + ((ph + k) % 3));
+        col = (u8)(10 + k * 5);
+        if (dr != water_prev_dr[k])
+        {
+            water_droplet_cell(map, water_prev_dr[k], col, ' ');
+            water_droplet_cell(map, dr, col, '|');
+            water_prev_dr[k] = dr;
+            moved = 1;
+        }
+    }
+    if (moved) scr_txt_dirty = 1;
+}
+
 static void water_update(void)
 {
     u16 pads = padsDown(0);
@@ -1736,6 +1958,7 @@ static void water_update(void)
                     set_bit(&save->watered_today, loc);
                     water_timer = 45;
                     water_sub = WATER_ANIM;
+                    text_invalidate();   /* prompt -> watering screen */
                 }
                 else if (pads & KEY_B)
                 {
@@ -1743,13 +1966,33 @@ static void water_update(void)
                     return; /* back in hub_main_update; skip stale render */
                 }
             }
-            water_render();
+            if (text_needs_draw())
+            {
+                text_gen_drawn = text_gen;
+                water_render();
+            }
             break;
 
         case WATER_ANIM:
             water_timer--;
-            if (water_timer == 0) water_sub = WATER_RESULT;
-            water_render();
+            if (water_timer == 0)
+            {
+                water_sub = WATER_RESULT;
+                text_invalidate();       /* watering -> result screen */
+            }
+            else
+            {
+                water_anim_step(loc);
+            }
+            if (text_needs_draw())
+            {
+                u8 k;
+                text_gen_drawn = text_gen;
+                water_render();
+                /* seed the droplet tracker with the positions just drawn */
+                for (k = 0; k < 3; k++)
+                    water_prev_dr[k] = (u8)(2 + (((water_timer / 4) + k) % 3));
+            }
             break;
 
         case WATER_RESULT:
@@ -1758,7 +2001,11 @@ static void water_update(void)
                 hub_exit_to_main();
                 return; /* back in hub_main_update; skip stale render */
             }
-            water_render();
+            if (text_needs_draw())
+            {
+                text_gen_drawn = text_gen;
+                water_render();
+            }
             break;
     }
 }
@@ -1872,45 +2119,45 @@ static void shop_render(void)
     oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
     for (i = 1; i < 8; i++)
     {
-        oamSet(i, 255, 255, 0, 0, 0, 0, 0);
-        oamSetEx(i, OBJ_SMALL, OBJ_HIDE);
+        oamSet(i * 4, 255, 255, 0, 0, 0, 0, 0);
+        oamSetEx(i * 4, OBJ_SMALL, OBJ_HIDE);
     }
 
     text_overlay();
-    text_panel(1, 0, 9, 2);             /* header */
-    text_panel(1, 3, 15, 4);            /* merchant lines */
-    text_panel(16, 2, 16, 7);           /* item list */
-    text_panel(1, 9, 30, 2);            /* item detail */
+    text_panel(1, 0, 9, 4);             /* header: border + 2 text rows */
+    text_panel(1, 4, 17, 5);            /* merchant lines */
+    text_panel(18, 2, 14, 7);           /* item list */
+    text_panel(1, 9, 30, 3);            /* item detail */
     text_panel(1, 23, 26, 5);           /* message + footer */
-    consoleDrawText(2, 0, "Shop");
-    consoleDrawText(2, 1, "Dew: %d", save->dew);
+    consoleDrawText(2, 1, "Shop");
+    consoleDrawText(2, 2, "Dew: %d", save->dew);
 
     /* Keep the merchant's lines short so they stay left of the item list
      * (which starts at column 18). */
-    consoleDrawText(2, 4, "> Hey there!");
-    consoleDrawText(2, 5, "> Fresh stock.");
-    consoleDrawText(2, 6, "> X sells seed.");
+    consoleDrawText(2, 5, "> Hey there!");
+    consoleDrawText(2, 6, "> Fresh stock.");
+    consoleDrawText(2, 7, "> X sells seed.");
 
     /* Item list (right side): cursor at col 16, labels at col 18. Short
      * equipment names keep the labels inside the 32-column screen. */
     for (i = 0; i < SHOP_STOCK; i++)
     {
         it = shop_items[i].type;
-        if (i == shop_cursor) consoleDrawText(16, 3 + i, ">");
+        if (i == shop_cursor) consoleDrawText(19, 3 + i, ">");
 
         if (shop_items[i].stock == 0)
         {
-            consoleDrawText(18, 3 + i, "(sold out)");
+            consoleDrawText(20, 3 + i, "(sold out)");
         }
         else if (it == ITEM_SEED)
         {
             char code[4];
             species_code(shop_items[i].id, code);
-            consoleDrawText(18, 3 + i, "%s seed %dd", code, shop_items[i].price);
+            consoleDrawText(20, 3 + i, "%s seed %dd", code, shop_items[i].price);
         }
         else
         {
-            consoleDrawText(18, 3 + i, "%s %dd",
+            consoleDrawText(20, 3 + i, "%s %dd",
                             equip_short[it - ITEM_POT], shop_items[i].price);
         }
     }
@@ -1919,16 +2166,16 @@ static void shop_render(void)
     it = shop_items[shop_cursor].type;
     if (it == ITEM_SEED)
     {
-        consoleDrawText(2, 9, "Grows into %s.", species_name[shop_items[shop_cursor].id]);
+        consoleDrawText(2, 10, "Grows into %s.", species_name[shop_items[shop_cursor].id]);
     }
     else
     {
-        consoleDrawText(2, 9, equip_desc[it - ITEM_POT]);
+        consoleDrawText(2, 10, equip_desc[it - ITEM_POT]);
     }
 
     if (shop_msg[0] != 0) consoleDrawText(2, 24, shop_msg);
-    consoleDrawText(2, 26, "D:pick A:buy X:sell");
-    consoleDrawText(2, 27, "B:leave");
+    consoleDrawText(2, 25, "D:pick A:buy X:sell");
+    consoleDrawText(2, 26, "B:leave");
 
 }
 
@@ -1963,7 +2210,14 @@ static void shop_update(void)
         shop_action_sell();
     }
 
-    shop_render();
+    /* Retained mode: cursor moves and buy/sell change the display. */
+    if (pads) text_invalidate();
+
+    if (text_needs_draw())
+    {
+        text_gen_drawn = text_gen;
+        shop_render();
+    }
 }
 
 /*===============================================================================
@@ -2087,10 +2341,18 @@ static void enc_update(void)
         if (pads & (KEY_A | KEY_B))
         {
             enc_sub = 0;
+            text_invalidate();
         }
     }
 
-    enc_render();
+    /* Retained mode: cursor/page/substate changes all change the display. */
+    if (pads) text_invalidate();
+
+    if (text_needs_draw())
+    {
+        text_gen_drawn = text_gen;
+        enc_render();
+    }
 }
 
 /*===============================================================================
@@ -2130,21 +2392,21 @@ static void forest_update(void)
 
             for (i = 0; i < forest_tree_count; i++)
             {
-                oamSet(i, forest_tree_x[i], forest_tree_y[i], 3, 0, 0, plant_gfx_offset(0, 0), 0);
-                oamSetEx(i, OBJ_SMALL, OBJ_SHOW);
+                oamSet(i * 4, forest_tree_x[i], forest_tree_y[i], 3, 0, 0, plant_gfx_offset(0, 0), 0);
+                oamSetEx(i * 4, OBJ_SMALL, OBJ_SHOW);
             }
             for (i = forest_tree_count; i < 8; i++)
             {
-                oamSet(i, 255, 255, 0, 0, 0, 0, 0);
-                oamSetEx(i, OBJ_SMALL, OBJ_HIDE);
+                oamSet(i * 4, 255, 255, 0, 0, 0, 0, 0);
+                oamSetEx(i * 4, OBJ_SMALL, OBJ_HIDE);
             }
 
             /* Console overlay */
             text_overlay();
-            text_panel(3, 0, 19, 2);
-            text_panel(3, 21, 10, 2);
-            consoleDrawText(4, 0, "Forest Management");
-            consoleDrawText(4, 1, "Press A to chop!");
+            text_panel(3, 0, 19, 4);
+            text_panel(3, 21, 10, 3);
+            consoleDrawText(4, 1, "Forest Management");
+            consoleDrawText(4, 2, "Press A to chop!");
             consoleDrawText(4, 22, "B = Flee");
 
 
@@ -2205,8 +2467,8 @@ static void forest_update(void)
 
                         if (!all_down)
                         {
-                            oamSet(forest_target, 255, 255, 0, 0, 0, 0, 0);
-                            oamSetEx(forest_target, OBJ_SMALL, OBJ_HIDE);
+                            oamSet(forest_target * 4, 255, 255, 0, 0, 0, 0, 0);
+                            oamSetEx(forest_target * 4, OBJ_SMALL, OBJ_HIDE);
                         }
                         else
                         {
@@ -2241,14 +2503,21 @@ static void forest_update(void)
 
 static void transition_update(void)
 {
+    /* Retained mode: the reward panel is static for the whole transition;
+     * draw it once on entry (game_state change -> text_screen_sync) and let
+     * the timer tick outside the gate. */
     if (transition_type == TRANS_CLEARCUT)
     {
-        /* Keep the (windowsill) background; show the reward screen */
-        text_overlay();
-        text_panel(3, 9, 20, 7);
-        consoleDrawText(6, 10, "CLEAR CUT!!");
-        consoleDrawText(4, 12, "Earned %d dew!", transition_dew);
-        consoleDrawText(6, 14, "...");
+        if (text_needs_draw())
+        {
+            text_gen_drawn = text_gen;
+            /* Keep the (windowsill) background; show the reward screen */
+            text_overlay();
+            text_panel(3, 9, 20, 7);
+            consoleDrawText(6, 10, "CLEAR CUT!!");
+            consoleDrawText(4, 12, "Earned %d dew!", transition_dew);
+            consoleDrawText(6, 14, "...");
+        }
     }
 
     transition_timer--;
@@ -2284,13 +2553,18 @@ static void sleep_update(void)
     {
         case 0: /* Show "Goodnight..." text */
         {
-            clear_oam();
+            /* Retained mode: draw once on entry (game_state change ->
+             * text_screen_sync); the 90-frame wait needs no redraw. */
+            if (sleep_timer == 0)
+            {
+                clear_oam();
 
-            /* Text is drawn into RAM; the NMI handler DMAs the map at the
-             * next vblank. Drop the art layer on BG2 right after drawing. */
-            text_overlay();
-            consoleDrawText(5, 10, "Goodnight...");
-            clear_bg();      /* BG2 off; BG1 text stays */
+                /* Text is drawn into RAM; the NMI handler DMAs the map at the
+                 * next vblank. Drop the art layer on BG2 right after drawing. */
+                text_overlay();
+                consoleDrawText(5, 10, "Goodnight...");
+                clear_bg();      /* BG2 off; BG1 text stays */
+            }
 
             sleep_timer++;
             if (sleep_timer >= 90) {
@@ -2323,6 +2597,7 @@ static void sleep_update(void)
             }
 
             sleep_substate = 2;
+            text_invalidate();   /* goodnight -> morning screen */
             break;
         }
 
@@ -2330,9 +2605,15 @@ static void sleep_update(void)
                    Bug 5 fix: v0.4 accepted ANY button (pads != 0), e.g. a
                    stray D-pad tap instantly skipped the morning screen. */
         {
-            text_overlay();
-            consoleDrawText(6, 8, "Day %d", save->day);
-            consoleDrawText(4, 10, "A or START: wake up");
+            /* Retained mode: static morning screen; drawn once on entry
+             * (the 1->2 substate change invalidates). */
+            if (text_needs_draw())
+            {
+                text_gen_drawn = text_gen;
+                text_overlay();
+                consoleDrawText(6, 8, "Day %d", save->day);
+                consoleDrawText(4, 10, "A or START: wake up");
+            }
 
             if (pads & (KEY_A | KEY_START))
             {
@@ -2347,30 +2628,6 @@ static void sleep_update(void)
 /*===============================================================================
  * Main game loop - non-blocking state machine
 =================================================================================*/
-
-/* PROBE: snapshot key video registers into VRAM 0xFE00 every frame, so the
- * headless DUMP sidecars reveal the exact PPU state at capture time. */
-static void probe_regs(void)
-{
-    static u8 buf[16];
-    buf[0]  = *(vuint8 *)0x2100;   /* INIDISP */
-    buf[1]  = *(vuint8 *)0x2105;   /* BGMODE  */
-    buf[2]  = *(vuint8 *)0x2106;   /* MOSAIC  */
-    buf[3]  = *(vuint8 *)0x2107;   /* BG1SC   */
-    buf[4]  = *(vuint8 *)0x2108;   /* BG2SC   */
-    buf[5]  = *(vuint8 *)0x2109;   /* BG3SC   */
-    buf[6]  = *(vuint8 *)0x210A;   /* BG4SC   */
-    buf[7]  = *(vuint8 *)0x210B;   /* BG12NBA */
-    buf[8]  = *(vuint8 *)0x210C;   /* BG34NBA */
-    buf[9]  = *(vuint8 *)0x210F;   /* BG1HOFS */
-    buf[10] = *(vuint8 *)0x2110;   /* BG1VOFS */
-    buf[11] = *(vuint8 *)0x2111;   /* BG2HOFS */
-    buf[12] = *(vuint8 *)0x2112;   /* BG2VOFS */
-    buf[13] = *(vuint8 *)0x2115;   /* VMAIN   */
-    buf[14] = *(vuint8 *)0x2116;   /* VMADDL  */
-    buf[15] = *(vuint8 *)0x2117;   /* VMADDH  */
-    dmaCopyVram(buf, 0x7F00, sizeof(buf));
-}
 
 int main(void)
 {
@@ -2413,14 +2670,20 @@ int main(void)
     clear_oam();
     setScreenOn();                  /* first vblank with NMI, then display */
 
+    /* Replace the library's consoleVblank NMI handler with a no-op: it
+     * re-DMAs the text map into a scratch tilemap the game never reads,
+     * burning ~16k cycles of the per-frame budget inside the ISR (see
+     * vblank_idle()). NMI is already enabled by the mode setup above;
+     * nmiSet() briefly clears NMITIMEN, which is safe here because the
+     * main loop has not started yet. */
+    nmiSet(vblank_idle);
+
     /* Start with title screen */
     title_enter();
 
     while (1)
     {
         WaitForVBlank();
-        /* E4-A variant: probe_regs() call removed (third per-vblank
-         * channel-0 DMA programmer); function kept above for reference. */
         text_commit();              /* push last frame's map during vblank */
         spcProcess();
 
@@ -2441,6 +2704,11 @@ int main(void)
             spcStop();
             music_playing = 0;
         }
+
+        /* Retained-mode: invalidate the text layer when the active screen
+         * changed last frame so the new screen always draws. Must run before
+         * the state switch (which renders). */
+        text_screen_sync();
 
         switch (game_state)
         {
@@ -2469,6 +2737,7 @@ int main(void)
                 hub_dirty = 1;
                 break;
         }
+
     }
 
     return 0;
