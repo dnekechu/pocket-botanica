@@ -26,8 +26,10 @@ is unambiguous). Tile i = char 0x20 + i, packed from mask cell i; tile 0
 tiles carry a navy backing (idx 1) under the white ink (idx 2) so every
 glyph cell is an opaque box cell (kills the v0.6 panel bleed, ISSUES #1).
 
-Panel tiles: 9 8x8 tiles, palette indices into text palette group 0:
+Panel tiles: 10 8x8 tiles, palette indices into text palette group 0:
   0 transparent (corner clip)  1 navy fill  2 light border  3 mid border
+  4 lime (pip fill)  5 dark green (pip outline); the 10th tile is the
+  forest health pip (tile index BOX_TILE_BASE+9 in main.c).
 Design: 1px light outer line + 1px mid inner line, rounded (2px-clipped)
 corners, FFVI-dialog-box style.
 
@@ -113,14 +115,30 @@ BOX_DESIGNS = [
     ["11111132"] * 6 + ["33333320", "22222200"],
 ]
 
+# Health pip (forest minigame): lime fill + dark-green outline so the dot
+# reads on both the clearing grass and the dirt patches. Palette slots 4/5
+# in text palette group 0 (main.c text_pal_ext). Tile index BOX_TILE_BASE+9.
+PIP_DESIGN = [
+    "00000000",
+    "00555500",
+    "05444450",
+    "05444450",
+    "05444450",
+    "05444450",
+    "00555500",
+    "00000000",
+]
+
 
 def box_tiles():
-    """Panel tiles, 9 x 32 B, 4bpp. Text palette group 0: 0 = transparent
-    (corner clip), 1 = navy fill / glyph backing, 2 = white (glyph ink +
-    light border line), 3 = pale blue (mid border line). FFVI-dialog style:
-    dark field, thin bright edge."""
+    """Panel tiles + health pip, 10 x 32 B, 4bpp. Text palette group 0:
+    0 = transparent (corner clip), 1 = navy fill / glyph backing, 2 = white
+    (glyph ink + light border line), 3 = pale blue (mid border line), 4 =
+    lime (pip fill), 5 = dark green (pip outline). FFVI-dialog style:
+    dark field, thin bright edge; the pip (last tile) is the forest
+    minigame's per-tree health marker."""
     tiles = []
-    for design in BOX_DESIGNS:
+    for design in BOX_DESIGNS + [PIP_DESIGN]:
         assert len(design) == 8 and all(len(r) == 8 for r in design)
         px = [[int(ch) for ch in row] for row in design]
         tiles += pack_tile4(px)

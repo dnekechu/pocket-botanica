@@ -73,8 +73,14 @@ and plant sprites sitting on the windowsill instead of the table.
   `1954b178c0087e6bfc9f1806981cc727`, 262144 B, 0 warnings, deterministic.
   Awaiting user emulator review.
 
-User emulator report on v0.12: hub palette "completely off" vs source art,
-and plant sprites sitting on the windowsill instead of the table.
+- **Forest health pips:** per-tree 3-chip indicator on the text layer
+  (BG1), not OAM: one new 8x8 pip tile in gen_ui_tiles.py (tile 105,
+  lime fill + dark-green outline so it reads on grass and dirt; palette
+  slots 4/5 added to text_pal_ext), drawn as map cells in the row under
+  each tree (rows 15/19), erased+rewritten on entry and every chop.
+  Tree row-2 x nudged 4px so the 3-pip run centers under the 16px sprite
+  on the 8px map grid. ROM md5 `c2439a86fab58d7d76de4404745c59d4`,
+  262144 B, 0 warnings, deterministic. Awaiting user emulator review.
 
 - **Palette ground truth (#6):** vibrancy pass reverted (prepare_art.py
   defaults sat/pal-sat/pal-val = 1.0); windowsill regenerated from

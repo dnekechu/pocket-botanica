@@ -67,8 +67,9 @@ extern char SOUNDBANK__;
  *   0x5000-0x5600  console font tiles (96 glyphs, chars 0x20-0x7F). The
  *                  binary font in res/ui_tiles.inc is DMA'd over the
  *                  library default at init (see main()).
- *   0x5600-0x5690  panel box tiles (9 tiles, text layer chars 96..104;
- *                  the panel lives in the text tilemap itself, like v0.6)
+ *   0x5600-0x56A0  panel box + health-pip tiles (10 tiles, text layer
+ *                  chars 96..105; the panel lives in the text tilemap
+ *                  itself, like v0.6)
  *   0x5800-0x5C00  console text tilemap (what BG1 displays)
  *   0x6800-0x6C00  background tilemap (title and hub share it)
  *   0x7800-0x7C00  throwaway text tilemap (NMI writes here; see text_commit)
@@ -77,7 +78,7 @@ extern char SOUNDBANK__;
 #define VRAM_TITLE_TILES   0x1000
 #define VRAM_ART_TILES     0x1000   /* time-shared with the title region (see above) */
 #define VRAM_FONT_TILES    0x5000
-/* Panel tiles live in the text tilemap itself (tile indices 96..104, see
+/* Panel tiles live in the text tilemap itself (tile indices 96..105, see
  * BOX_TILE_BASE), DMA'd to VRAM_BOX_TILES. The text layer fetches 4bpp
  * 32-byte tiles (TileShift=5), and ui_font_bin/ui_box_tiles are generated
  * in exactly that format (gen_ui_tiles.py) -- same packing as the .pic
@@ -312,8 +313,16 @@ static savegame_t saves[2];
  * screen space), two staggered rows so the ring of background trees stays
  * visible around them (user report 2026-12-11: old positions put the
  * sprites on top of the background forestry). */
-static const s16 forest_tree_x[8] = { 60, 100, 140, 180, 72, 112, 152, 188 };
+static const s16 forest_tree_x[8] = { 60, 100, 140, 180, 76, 116, 156, 188 };
 static const s16 forest_tree_y[8] = { 104, 104, 104, 104, 136, 136, 136, 136 };
+
+/* Health pips live on the text layer (BG1), one 8x8 tile per pip, in the
+ * row just below each tree sprite. y 104/136 + 16 => tile rows 15/19; the
+ * tree x values are chosen so x is 4 mod 8, which centers the 3-pip run
+ * (24px) under the 16px sprite on the 8px map grid. Both rows hold nothing
+ * but pips, so a redraw erases them wholesale first. */
+#define PIP_ROW_BACK   15
+#define PIP_ROW_FRONT  19
 
 /*===============================================================================
  * Game state
@@ -1018,6 +1027,7 @@ static void text_overlay(void)
 #define BOX_CTR     (BOX_TILE_BASE + 6)
 #define BOX_CBL     (BOX_TILE_BASE + 7)
 #define BOX_CBR     (BOX_TILE_BASE + 8)
+#define PIP_TILE    (BOX_TILE_BASE + 9)   /* forest health pip (gen_ui_tiles) */
 
 /* Copy the finished RAM tilemap to the visible VRAM tilemap.
  * Called immediately after WaitForVBlank(), i.e. at the start of vblank,
@@ -1141,14 +1151,15 @@ static void text_commit(void)
 
 /* Text palette group 0 (BG1 = font + panel): 0 = transparent, 1 = deep
  * navy (glyph backing + fill), 2 = white (glyph ink + light border line),
- * 3 = steel blue (mid border line). Words 4-15 stay zero.
+ * 3 = steel blue (mid border line), 4 = lime (health-pip fill), 5 = dark
+ * green (health-pip outline). Words 6-15 stay zero.
  * NOTE: CGRAM words are SNES format xBBBBB_GGGGG_RRRRR (blue in the HIGH
  * bits). Writing RGB555-style constants here renders the wrong colors
  * (0x0866 looked "navy" in RGB555 but is dark maroon on the SNES).
  * Encode: (b << 10) | (g << 5) | r, channels 0-31. */
 static const u16 text_pal_ext[16] = {
     0x0000, 0x5862, 0x7FFF, 0x6A08,
-    0x0000, 0x0000, 0x0000, 0x0000,
+    0x63DC, 0x19E5, 0x0000, 0x0000,
     0x0000, 0x0000, 0x0000, 0x0000,
     0x0000, 0x0000, 0x0000, 0x0000
 };
@@ -2515,6 +2526,34 @@ static void forest_enter(void)
     game_state = STATE_FOREST;
 }
 
+/* Health pips under the standing trees, drawn on the text layer (BG1):
+ * one 8x8 PIP_TILE cell per remaining chop. Erases both pip rows first
+ * (they hold nothing else), then writes forest_health[i] pips under each
+ * alive tree. Call on entry and after every chop - retained mode means
+ * nothing else touches these cells, and text_commit() pushes the map on
+ * the next frame. */
+static void forest_draw_pips(void)
+{
+    u16 *map = (u16 *)scr_txt_font_map;
+    u8 i;
+    u8 k;
+
+    for (i = 0; i < 32; i++) {
+        map[PIP_ROW_BACK * 32 + i] = 0;
+        map[PIP_ROW_FRONT * 32 + i] = 0;
+    }
+    for (i = 0; i < forest_tree_count && i < 8; i++) {
+        u8 row;
+        u8 col;
+        if (!forest_alive[i]) continue;
+        row = (u8)((forest_tree_y[i] + 16) >> 3);
+        col = (u8)(forest_tree_x[i] >> 3);
+        for (k = 0; k < forest_health[i]; k++)
+            map[row * 32 + col + k] = PIP_TILE;
+    }
+    scr_txt_dirty = 1;
+}
+
 static void forest_update(void)
 {
     u16 pads = padsDown(0);
@@ -2557,6 +2596,7 @@ static void forest_update(void)
             consoleDrawText(4, 2, "Press A to chop!");
             consoleDrawText(4, 22, "B = Flee");
 
+            forest_draw_pips();
 
             forest_substate = 1;
             break;
@@ -2607,6 +2647,7 @@ static void forest_update(void)
                     u8 all_down;
 
                     forest_health[forest_target]--;
+                    forest_draw_pips();  /* pips shrink with the tree's health */
 
                     if (forest_health[forest_target] <= 0)
                     {
