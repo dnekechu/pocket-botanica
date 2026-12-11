@@ -55,7 +55,10 @@ $(SOUNDBANK).bnk: $(AUDIOFILES)
 
 # The prebuilt devkitsnes copy of gfx4snes (as shipped in every upstream
 # release) swaps the red and blue channels of SNES palette output. Use the
-# patched build from ../tools/gfx4snes instead. It is a built artifact, not
+# patched build from ../tools/gfx4snes instead. The vendored sources also
+# fix the upstream palette packing bug proper: palette_convert_snes() put R
+# in CGRAM bits 10-14 and B in 0-4 (SNES: R@0-4, B@10-14), which mirrored
+# every converted asset on screen (PROGRESS.md E6/E10). It is a built artifact, not
 # tracked (review R-20): compile it here when the sources change. The
 # prerequisite list MATTERS: a prerequisite-less rule only fires when the
 # binary is missing, and a stale unpatched binary (it swaps R/B in palette

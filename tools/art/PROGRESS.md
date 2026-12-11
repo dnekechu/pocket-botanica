@@ -111,11 +111,32 @@ gfx4snes invocation (Makefile): `-s 8 -o 16 -u 16 -e 0 -p -m`.
   current): 1.25/1.25 chosen — screen 0.471/0.589/0.377, exceeds v0.5 sat,
   matches its val, no neon. Frozen here.
 
+- **E10 — vibrancy pass reverted + the mirror's root cause (2026-12-11).**
+  The user designated `artwork_source/` as the ground truth for artwork
+  colors: the on-screen hub read "completely off" (neon pink walls, red-
+  speckled trees, saturated table vs the source's lavender walls / green
+  trees / warm wood). Two independent causes, both fixed:
+  1. the c9bf506 vibrancy pass (sat 1.35 + pal-stretch 1.25/1.25) moved the
+     quantization clusters away from the source; knobs now default to
+     neutral 1.0 and windowsill/title were regenerated from source.
+  2. the long-unresolved "R/B mirror" (E6) was gfx4snes upstream:
+     `palette_convert_snes()` packed R into CGRAM bits 10-14 and B into
+     0-4 (SNES wants R@0-4, B@10-14). The text layer never showed the
+     mirror because gen_ui_tiles.py packs in true SNES order -- that
+     asymmetry was the tell. Fixed in `tools/gfx4snes/src/palettes.c`
+     (both the rounded and plain paths); all .pal regenerated in SNES
+     order and verified 15/15 bit-exact vs the PNG palettes. On-screen
+     art now matches the source PNGs; the mirror note in E6's decode
+     caveat applies only to this harness's framebuffer decode, never to
+     real emulators.
+  Also repositioned the plant sprites onto the table surface (slot_x/slot_y
+  re-measured off the source art: table wood spans y 124..166, menu panel
+  covers y >= 152, back edge x 34..202).
+
 ## Open items for the later artwork pass
 
 - **Hue cast vs v0.5:** v0.5's wall skews warmer/creamier than the current
   cool pale cast. Levers: `--sat` 1.45, or a per-hue palette tweak.
-- **The mirror (E6):** locate where R/B flips between CGRAM and screen.
 - **v0.5 reference artifacts:** re-capture screenshots at native aspect if
   per-region comparison is ever needed again.
 - **Remaining locations:** office/patio/basement/greenhouse backgrounds are

@@ -25,7 +25,7 @@ A running list of open issues, to-dos, and per-build observations.
 |----|-----|-----|--------|---------|
 | #3 | major | art | open | Production art: office/patio/basement/greenhouse backgrounds are still single-color placeholders. Title + windowsill shipped real art in build 009; the rest follows the same BG pipeline (see `IMPLEMENTATION_SPEC.md`). |
 | #5 | minor | build | open | Pre-existing compiler pointer-qualifier warnings (~lines 1141, 1343–1362 in `src/main.c`) are ignored. Clean up when convenient. |
-| #6 | minor | art | open | Art vibrancy/hue refinement backlog: pass shipped in build 010 (v0.9); refinement backlog continues. Wall hue cast still cooler than the v0.5 reference; the on-screen R/B mirror of pipeline PNGs is unresolved; remaining locations still placeholders (#3). Full experiment log, knobs and open items in `tools/art/PROGRESS.md`. |
+| #6 | minor | art | **resolved 2026-12-11** | Ground-truth revert: artwork_source/ is now the color authority; the build-010 vibrancy pass was reverted (prepare_art knobs default to 1.0) and the on-screen R/B mirror was root-caused to gfx4snes packing R into CGRAM bits 10-14 (fixed in tools/gfx4snes/src/palettes.c; .pal verified bit-exact vs source PNGs). Remaining backlog: office/patio/basement/greenhouse art still placeholders (#3). Full log in `tools/art/PROGRESS.md` (E6-E10). |
 | #8 | minor | art | open | Pre-existing artifact: vertical 2px-wide black dashed stripes at x ≡ 3,4 (mod 8), full screen height, over the art layer — visible in user emulator screenshots too, so not harness-only. Suspect systematic zero bits in the `.pic` sheet (index-0 pixels at columns 3-4) or an interlace-like fetch artifact. Present since at least v0.6; investigate with the art pipeline pass (#6). |
 | #10 | cosmetic | render | open | The text layer carries VOffset=1 (library default), so text/panels sit 1 px higher than the art grid. Both text and panel cells share the layer, so the UI is internally consistent and the shift is visually negligible; zero it (consoleSetTextOffset / BG1OInMode) if a future screen needs pixel-precise alignment with art. |
 | #11 | major | logic | **fixed (headless-verified v0.12)** | **Forest clear-cut stall:** after felling all but one tree the last tree cannot be chopped — A presses go unresponsive (observed: 4 trees, 3 downed, the 4th frozen at health 2 with chops no longer registering). Found while verifying the transition screen during build-012 prep. The forest chop logic is byte-identical to v0.10 (`git diff` clean), so this is **pre-existing, not a perf regression** — but it blocks the clear-cut → transition reward flow. Needs ground-truth confirmation on a real emulator + a logic fix. |
@@ -45,6 +45,30 @@ A running list of open issues, to-dos, and per-build observations.
 ---
 
 ## Build Log
+
+### Post-013 fixes (un-archived, pre-014)
+
+User emulator report on v0.12: hub palette "completely off" vs source art,
+and plant sprites sitting on the windowsill instead of the table.
+
+- **Palette ground truth (#6):** vibrancy pass reverted (prepare_art.py
+  defaults sat/pal-sat/pal-val = 1.0); windowsill regenerated from
+  artwork_source/windowsill_256x224.png.
+- **R/B mirror root-caused and fixed:** gfx4snes `palette_convert_snes()`
+  packed R into CGRAM bits 10-14 / B into 0-4; fixed in
+  tools/gfx4snes/src/palettes.c (upstream bug; explains why only gfx4snes
+  assets mirrored while gen_ui_tiles.py text/panels were correct). All
+  .pal regenerated in true SNES order, verified 15/15 vs PNG palettes;
+  on-screen hub/title now match artwork_source hues (orange table,
+  lavender walls, green trees, terracotta pots).
+- **Sprite placement:** slot_y {88,138} -> {134,152} (pot bases on the
+  table wood; panel top at y=152) and slot_x {24,72,120,168} ->
+  {50,96,142,188} (col 0 was left of the table's slanted back-left edge);
+  coordinates measured off the source art, wood spans y 124..166 /
+  x 34..202 at the back edge.
+- **ROM:** `game/pocketbotanica.sfc` md5 `0144d853449fc6f8f9fd9603317557ba`
+  (clean rebuild deterministic); headless battery: hub/arrange/water/title
+  renders verified against source hues; 0 warnings; 262144 B.
 
 ### Build 013 — v0.12 (current)
 

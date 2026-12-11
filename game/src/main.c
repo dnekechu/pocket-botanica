@@ -226,8 +226,22 @@ static const char *stage_text[4] = { "Sprout", "Growing", "Almost", "Mature" };
 
 /* Bug 1 fix: slot positions moved to file scope (were static inside
  * hub_update, risking duplicate symbols if copied to other functions). */
-static const s16 slot_x[4] = { 24, 72, 120, 168 };
-static const s16 slot_y[2] = { 88, 138 };
+/* Column centers, measured off the source art's wood extent (rows 124-152:
+ * x 34..202 at the back edge, widening to ~4..241 at the front). The old
+ * {24, 72, 120, 168} put column 0 left of the table's slanted back-left
+ * edge, over the curtain/floor. Even 46px spacing, both rows inside the
+ * wood at every slot. */
+static const s16 slot_x[4] = { 50, 96, 142, 188 };
+/* Pot bases on the table's wood surface. Measured from the source art
+ * (artwork_source/windowsill_256x224.png, 1:1 with screen space): the
+ * tabletop spans y 124..166, but the menu panel (text y=19 tile = px 152)
+ * covers everything below, so the visible strip is 124..152. slot_y is the
+ * sprite BOTTOM (oamSet y = slot_y - 16 for the 16x16 plant sprites), so
+ * row 0 bases at 134 (back of table, bodies rising above the back edge as
+ * perspective demands) and row 1 bases at 152 (front, just above the panel
+ * border). The old {88, 138} put row 0 on the windowsill (the pots in the
+ * source art are background decoration, not plant slots). */
+static const s16 slot_y[2] = { 134, 152 };
 
 /*===============================================================================
  * Save data structure (205 bytes per slot)

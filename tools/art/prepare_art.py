@@ -29,6 +29,12 @@ Steps per asset:
 gfx4snes then consumes the P-mode PNG as-is (verified: its .pal output is
 bit-exact vs the input palette at 5-bit precision).
 
+Color policy (2026-12-11): the user designated artwork_source/ as the ground
+truth for artwork colors, so the c9bf506 "vibrancy pass" (sat 1.35 + palette
+HSV stretch 1.25/1.25) is reverted and the knobs default to neutral 1.0 --
+faithful 15-color quantization, nothing else. The knobs remain for future
+experiments; see tools/art/PROGRESS.md E10.
+
 Usage: prepare_art.py SOURCE OUT [--size W H] [--sat S] [--dither]
 """
 import argparse
@@ -84,8 +90,8 @@ def fs_dither(img, pal_list):
     return out
 
 
-def prepare(src_path, out_path, size=None, sat=1.35, dither=False,
-            pal_sat=1.25, pal_val=1.25):
+def prepare(src_path, out_path, size=None, sat=1.0, dither=False,
+            pal_sat=1.0, pal_val=1.0):
     img = Image.open(src_path).convert('RGB')
     if size:
         img = img.resize(size, Image.LANCZOS)
@@ -119,9 +125,9 @@ if __name__ == '__main__':
     ap.add_argument('source')
     ap.add_argument('out')
     ap.add_argument('--size', nargs=2, type=int, metavar=('W', 'H'))
-    ap.add_argument('--sat', type=float, default=1.35)
-    ap.add_argument("--pal-sat", type=float, default=1.25)
-    ap.add_argument("--pal-val", type=float, default=1.25)
+    ap.add_argument('--sat', type=float, default=1.0)
+    ap.add_argument("--pal-sat", type=float, default=1.0)
+    ap.add_argument("--pal-val", type=float, default=1.0)
     ap.add_argument('--dither', action='store_true',
                     help='Floyd-Steinberg dither (prototyped, off by default)')
     a = ap.parse_args()

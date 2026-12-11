@@ -40,9 +40,10 @@
 // isquiet = 0 if we want some messages in console
 void palette_convert_snes(t_RGB_color *palette, int *palettesnes, bool isrounded, bool isquiet)
 {
-    int i, data;
+    int i;
     int rounded;
     int temp;
+    int r5, g5, b5;
 
     // Convert the colors and put them in the new array
     //
@@ -57,8 +58,6 @@ void palette_convert_snes(t_RGB_color *palette, int *palettesnes, bool isrounded
     {
         if (isrounded)
         {
-            data = 0;
-
             // get red portion and round it off
             temp = (palette[i].red & 0x01); // see if this needs rounding
             if (palette[i].red == 63)       // if value == 63, then we can't round up
@@ -66,8 +65,8 @@ void palette_convert_snes(t_RGB_color *palette, int *palettesnes, bool isrounded
                 temp = 0;
                 rounded = 1;
             }
-            data = (data << 5) + (palette[i].red >> 1) + (temp & rounded); // round up if necessary
-            rounded = (temp ^ rounded);                                    // reset rounded down flag after rounding up
+            r5 = (palette[i].red >> 1) + (temp & rounded);   // round up if necessary
+            rounded = (temp ^ rounded);                      // reset rounded down flag after rounding up
 
             // get green portion and round it
             temp = (palette[i].green & 0x01); // see if this needs rounding
@@ -76,8 +75,8 @@ void palette_convert_snes(t_RGB_color *palette, int *palettesnes, bool isrounded
                 temp = 0;
                 rounded = 1;
             }
-            data = (data << 5) + (palette[i].green >> 1) + (temp & rounded); // round up if necessary
-            rounded = (temp ^ rounded);                                      // reset rounded down flag after rounding up
+            g5 = (palette[i].green >> 1) + (temp & rounded); // round up if necessary
+            rounded = (temp ^ rounded);                      // reset rounded down flag after rounding up
 
             // get blue portion and round it
             temp = (palette[i].blue & 0x01); // see if this needs rounding
@@ -86,23 +85,27 @@ void palette_convert_snes(t_RGB_color *palette, int *palettesnes, bool isrounded
                 temp = 0;
                 rounded = 1;
             }
-            data = (data << 5) + (palette[i].blue >> 1) + (temp & rounded); // round up if necessary
-            rounded = (temp ^ rounded);                                     // reset rounded down flag after rounding up
+            b5 = (palette[i].blue >> 1) + (temp & rounded);  // round up if necessary
+            rounded = (temp ^ rounded);                      // reset rounded down flag after rounding up
 
-            // store converted color
-            palettesnes[i] = data;
+            // store converted color.
+            // SNES CGRAM word layout: R bits 0-4, G bits 5-9, B bits 10-14.
+            // Upstream packed R into bits 10-14 / B into 0-4, which mirrors
+            // red and blue for every converted asset on hardware and
+            // emulators (the long-unresolved "R/B mirror", PROGRESS.md E6:
+            // source art showed its R/B swap on screen while the text-layer
+            // palettes - written by our own tools in true SNES order - were
+            // correct). Pack in true SNES order instead.
+            palettesnes[i] = (b5 << 10) + (g5 << 5) + r5;
         }
 		// no rounded requiered
         else
         {
-            data = 0;
-
-            data = (data << 5) + (palette[i].red >> 1);
-            data = (data << 5) + (palette[i].green >> 1);
-            data = (data << 5) + (palette[i].blue >> 1);
-
-            // store converted color
-            palettesnes[i] = data;
+            // SNES CGRAM word layout: R bits 0-4, G bits 5-9, B bits 10-14
+            // (see the rounding branch above for why upstream was mirrored).
+            palettesnes[i] = ((palette[i].blue >> 1) << 10) +
+                             ((palette[i].green >> 1) << 5) +
+                             (palette[i].red >> 1);
         }
     } // loop through all colors
 }
