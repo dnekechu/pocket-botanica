@@ -60,3 +60,6 @@ musiclab/linkfile
 # ---- gfx4snes build artifacts (review R-20): compiled on demand by game/Makefile ----
 tools/gfx4snes/gfx4snes
 tools/gfx4snes/build/*.o
+
+# emulator save files (local user data)
+*.srm
