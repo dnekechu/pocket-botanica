@@ -1,0 +1,24 @@
+120 A
+124
+180 A
+184
+240 DOWN
+244
+280 DOWN
+284
+320 DOWN
+324
+360 DOWN
+364
+400 A
+404
+440 DUMP=/tmp/opencode/dump_forest_3pips.raw
+500 A
+504
+520 DUMP=/tmp/opencode/dump_forest_2pips.raw
+560 A
+564
+580 DUMP=/tmp/opencode/dump_forest_1pip.raw
+620 A
+624
+640 DUMP=/tmp/opencode/dump_forest_stump.raw
