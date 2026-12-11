@@ -66,6 +66,12 @@ commercial, switch models before shipping new assets.
 # 3. human: restart Qwen4
 ```
 
+- **`--jobs` must be an absolute path.** `comfy_gen.sh` does not resolve
+  job paths relative to the caller's cwd (it changes directory before
+  invoking `gen_image.py`), so a relative `--jobs art/jobs/x.json` fails
+  with `FileNotFoundError` even from the repo root — and definitely from
+  inside `art/jobs/` (observed 2026-12-11). Always use the full path:
+  `/home/devon/Documents/pocket-botanica/art/jobs/<name>.json`.
 - Batch mode runs all jobs in one server session, stopping on first failure.
 - First run after cold start ≈ 8–9 min (model load + XPU kernel compile,
   cached afterwards); budget accordingly when batching.
@@ -300,8 +306,10 @@ reject botanically busy outputs even if the 512px art is pretty.
   unless there's a stated reason.
 - A job file + its README pointer is the complete handoff: the agent's
   message to the user is literally "unpause Qwen4 guard, run
-  `/home/devon/comfy/comfy_gen.sh --jobs art/jobs/bg_shelf.json`, tell me
-  when done".
+  `/home/devon/comfy/comfy_gen.sh --jobs
+  /home/devon/Documents/pocket-botanica/art/jobs/bg_shelf.json`, tell me
+  when done" — **the `--jobs` path in handoff messages must be absolute**
+  (§1.2).
 - Batching: several location scenes in one file is preferred (one ~9-min
   server spin-up), same for a species' stages.
 

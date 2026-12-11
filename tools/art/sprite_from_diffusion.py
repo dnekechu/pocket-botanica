@@ -91,8 +91,11 @@ def main():
     bg01 = np.array(bg, dtype=np.float64) / 255.0
 
     # 1. key the background
-    d2bg = sc.oklab_distances(sc.image_pixels01(rgb), bg01[None, :])[:, 0]
-    mask = d2bg.reshape(rgb.size[1], rgb.size[0]) > a.bg_tol
+    # oklab_distances returns SQUARED distance; --bg-tol is in OKLab JND,
+    # so take sqrt before comparing (a squared-vs-linear mixup keyed out
+    # brown trunks as "background", 2026-12-11 forest sprite incident).
+    dbg = np.sqrt(sc.oklab_distances(sc.image_pixels01(rgb), bg01[None, :])[:, 0])
+    mask = dbg.reshape(rgb.size[1], rgb.size[0]) > a.bg_tol
     alpha = Image.fromarray((mask * 255).astype(np.uint8), "L")
     if mask.sum() < 0.001 * mask.size:
         raise SystemExit("nothing left after background keying — check --bg/--bg-tol")
