@@ -33,6 +33,7 @@
 #include "res/windowsill.inc"
 #include "res/title_bg.inc"
 #include "res/forest_clearing.inc"
+#include "res/forest_objs.inc"
 #include "res/succulent_01.inc"
 
 extern char SOUNDBANK__;
@@ -90,6 +91,13 @@ extern char SOUNDBANK__;
 
 /* OAM tile number for the first sprite tile: VRAM byte offset / 16 */
 #define SPRITE_TILE_BASE   (VRAM_SPRITE_TILES / 16)
+
+/* Forest OBJ sheet (res/forest_objs.png: tree | stump, 32x16). Each 16x16
+ * sprite occupies 8x8-tile slots 0,1,16,17 in its own 1024 B block; on the
+ * sheet the stump starts at tile slot 2 = +64 B = +4 in pvsneslib's
+ * 16-byte gfxoffset units. */
+#define FOREST_TREE_GFX    SPRITE_TILE_BASE
+#define FOREST_STUMP_GFX   (SPRITE_TILE_BASE + 4)
 
 /* Slot grid geometry (text grid + sprite placement) */
 #define GRID_COLS      4
@@ -299,9 +307,13 @@ typedef struct {
 /* Static save buffers (2 slots) */
 static savegame_t saves[2];
 
-/* Forest tree grid positions */
-static const s16 forest_tree_x[8] = { 32, 64, 96, 128, 160, 192, 224, 144 };
-static const s16 forest_tree_y[8] = { 40, 80, 120, 50, 100, 140, 60, 90 };
+/* Forest tree grid positions: inside the clearing of the forest-clearing
+ * background (open grass measured at y 96..168 / x 48..208 in 256x224
+ * screen space), two staggered rows so the ring of background trees stays
+ * visible around them (user report 2026-12-11: old positions put the
+ * sprites on top of the background forestry). */
+static const s16 forest_tree_x[8] = { 60, 100, 140, 180, 72, 112, 152, 188 };
+static const s16 forest_tree_y[8] = { 104, 104, 104, 104, 136, 136, 136, 136 };
 
 /*===============================================================================
  * Game state
@@ -1210,6 +1222,22 @@ static void succ_gfx_load(void)
                   (&succulent_01_palend - &succulent_01_pal),
                   0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
     succ_gfx_loaded = 1;
+}
+
+/* Forest scene sprite set: tree + stump sheet, its own 16-color OBJ palette.
+ * Same VRAM slot and palette group as the succulent set (the forest scene
+ * shows no potted plants), so leaving the forest must clear succ_gfx_loaded
+ * to force a reload of the succulent set + palette on the next hub draw. */
+static u8 forest_gfx_loaded = 0;
+static void forest_gfx_load(void)
+{
+    if (forest_gfx_loaded) return;
+    oamInitGfxSet(&forest_objs_til,
+                  (&forest_objs_tilend - &forest_objs_til),
+                  &forest_objs_pal,
+                  (&forest_objs_palend - &forest_objs_pal),
+                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+    forest_gfx_loaded = 1;
 }
 
 /* SPEC 6: species/stage -> sprite tile offset.
@@ -2497,7 +2525,7 @@ static void forest_update(void)
         case 0: /* Render initial forest state */
         {
             clear_oam();
-            succ_gfx_load();
+            forest_gfx_load();
 
             /* Spawn trees */
             for (i = 0; i < 8; i++)
@@ -2512,7 +2540,7 @@ static void forest_update(void)
 
             for (i = 0; i < forest_tree_count; i++)
             {
-                oamSet(i * 4, forest_tree_x[i], forest_tree_y[i], 3, 0, 0, plant_gfx_offset(0, 0), 0);
+                oamSet(i * 4, forest_tree_x[i], forest_tree_y[i], 3, 0, 0, FOREST_TREE_GFX, 0);
                 oamSetEx(i * 4, OBJ_SMALL, OBJ_SHOW);
             }
             for (i = forest_tree_count; i < 8; i++)
@@ -2540,6 +2568,7 @@ static void forest_update(void)
             if (pads & KEY_B)
             {
                 clear_oam();
+                succ_gfx_loaded = 0;  /* forest OBJ set/palette wins VRAM; hub reloads succulents */
                 hub_dirty = 1;
                 hub_mode = HUB_MODE_MAIN;
                 game_state = STATE_HUB;
@@ -2565,7 +2594,7 @@ static void forest_update(void)
                 {
                     if (!forest_alive[i]) continue;
                     dx = (s16)(forest_tree_x[i] + 8 - 128);
-                    dy = (s16)(forest_tree_y[i] + 8 - 112);
+                    dy = (s16)(forest_tree_y[i] + 8 - 128);
                     dist = dx * dx + dy * dy;
                     if (dist < closest_dist) {
                         closest_dist = dist;
@@ -2592,8 +2621,11 @@ static void forest_update(void)
 
                         if (!all_down)
                         {
-                            oamSet(forest_target * 4, 255, 255, 0, 0, 0, 0, 0);
-                            oamSetEx(forest_target * 4, OBJ_SMALL, OBJ_HIDE);
+                            /* Chopped: swap the tree sprite for the stump
+                             * in place (oamSetGfxOffset keeps the position;
+                             * OBJ_HIDE would move it off-screen per the
+                             * pvsneslib warning). */
+                            oamSetGfxOffset((u16)forest_target * 4, FOREST_STUMP_GFX);
                         }
                         else
                         {
@@ -2603,7 +2635,8 @@ static void forest_update(void)
                              * fell through to the hub reset). */
                             save->dew += forest_tree_count;
                             save->total_dew += forest_tree_count;
-                            clear_oam(); /* hide the last chopped tree */
+                            oamSetGfxOffset((u16)forest_target * 4, FOREST_STUMP_GFX);
+                            succ_gfx_loaded = 0;  /* hub redraw reloads succulents */
                             transition_dew = forest_tree_count;
                             transition_type = TRANS_CLEARCUT;
                             transition_timer = 120;
