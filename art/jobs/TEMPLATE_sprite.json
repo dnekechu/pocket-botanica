@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "PLACEHOLDER single game sprite, one PLACEHOLDER plant in a small terracotta pot, centered, full object visible, simple readable silhouette, cozy hand-painted 16-bit pixel-art style, flat color shapes, sage-green leaves, warm terracotta pot, isolated on a plain flat solid magenta background, single object only, no shadow, no reflection, no other objects, no ground, no text",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, realistic, soft blur, detailed background, scenery, multiple objects, hands, text, watermark, logo, cropped, cut off, drop shadow, reflection, vignette",
+    "width": 512,
+    "height": 512,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/spr_SLUG",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/sprites/SLUG.png",
+    "timeout": 1800
+  }
+]

@@ -1,0 +1,162 @@
+{
+ "note": "Default OBJ sprite palette (plant assets). Index 0 is the reserved transparent dummy (#FF00FF, never in this list). All colors are master-palette members.",
+ "colors": [
+  {
+   "name": "ink",
+   "family": "neutral",
+   "hex": "#191919",
+   "rgb": [
+    25,
+    25,
+    25
+   ]
+  },
+  {
+   "name": "leaf_shade",
+   "family": "green",
+   "hex": "#103A21",
+   "rgb": [
+    16,
+    58,
+    33
+   ]
+  },
+  {
+   "name": "leaf_deep",
+   "family": "green",
+   "hex": "#195229",
+   "rgb": [
+    25,
+    82,
+    41
+   ]
+  },
+  {
+   "name": "leaf",
+   "family": "green",
+   "hex": "#73C542",
+   "rgb": [
+    115,
+    197,
+    66
+   ]
+  },
+  {
+   "name": "leaf_lt",
+   "family": "green",
+   "hex": "#A5DE5A",
+   "rgb": [
+    165,
+    222,
+    90
+   ]
+  },
+  {
+   "name": "sage",
+   "family": "green",
+   "hex": "#C5DEA5",
+   "rgb": [
+    197,
+    222,
+    165
+   ]
+  },
+  {
+   "name": "lime_hi",
+   "family": "green",
+   "hex": "#E6F7C5",
+   "rgb": [
+    230,
+    247,
+    197
+   ]
+  },
+  {
+   "name": "olive",
+   "family": "green",
+   "hex": "#8C9C42",
+   "rgb": [
+    140,
+    156,
+    66
+   ]
+  },
+  {
+   "name": "clay",
+   "family": "clay",
+   "hex": "#D67B4A",
+   "rgb": [
+    214,
+    123,
+    74
+   ]
+  },
+  {
+   "name": "clay_hi",
+   "family": "clay",
+   "hex": "#EFA57B",
+   "rgb": [
+    239,
+    165,
+    123
+   ]
+  },
+  {
+   "name": "clay_dk",
+   "family": "clay",
+   "hex": "#AD5229",
+   "rgb": [
+    173,
+    82,
+    41
+   ]
+  },
+  {
+   "name": "soil",
+   "family": "clay",
+   "hex": "#522119",
+   "rgb": [
+    82,
+    33,
+    25
+   ]
+  },
+  {
+   "name": "wood_mid",
+   "family": "wood",
+   "hex": "#8C5A31",
+   "rgb": [
+    140,
+    90,
+    49
+   ]
+  },
+  {
+   "name": "pink",
+   "family": "pink",
+   "hex": "#EF7BAD",
+   "rgb": [
+    239,
+    123,
+    173
+   ]
+  },
+  {
+   "name": "gold",
+   "family": "warm",
+   "hex": "#F7CE4A",
+   "rgb": [
+    247,
+    206,
+    74
+   ]
+  }
+ ],
+ "name": "pocket-botanica-obj-plants",
+ "version": 1,
+ "dummy_rgb": [
+  255,
+  0,
+  255
+ ]
+}

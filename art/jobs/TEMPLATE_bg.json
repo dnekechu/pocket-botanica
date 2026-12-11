@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "PLACEHOLDER scene description for Pocket Botanica, cozy indoor gardening game, warm terracotta pots, sage-green foliage, warm cream walls, soft lavender shadows, wooden workbench, gentle late-afternoon window light, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/SLUG",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/SLUG_hires.png",
+    "timeout": 1800
+  }
+]

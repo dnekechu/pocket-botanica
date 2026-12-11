@@ -1,0 +1,697 @@
+{
+ "name": "pocket-botanica-master-palette",
+ "version": 2,
+ "date": "2026-12-11",
+ "rules": [
+  "Every BG asset palette (15 visible colors) must be selected FROM this list, never free median-cut.",
+  "Every OBJ sprite palette must be a subset of this list.",
+  "All entries are 5-bit grid colors (each channel is round(k*255/31)), so SNES CGRAM words reproduce them exactly.",
+  "Reserved color #FF00FF (index-0 dummy / sprite background key) is deliberately NOT in this list.",
+  "To add a color: snap to the 5-bit grid, keep it saturated, give it a family, bump version.",
+  "v2: added muted/pastel midtones (mint_sage, sage_soft, moss, teal_soft, peach, tan, khaki_lt, dusty_rose, mauve_gray, dusk) so soft-gradient scenes snap faithfully instead of overshooting to saturated neighbors."
+ ],
+ "families": [
+  "neutral",
+  "wall",
+  "sky",
+  "green",
+  "wood",
+  "clay",
+  "warm",
+  "red",
+  "pink",
+  "purple"
+ ],
+ "colors": [
+  {
+   "name": "ink",
+   "family": "neutral",
+   "hex": "#191919",
+   "rgb": [
+    25,
+    25,
+    25
+   ]
+  },
+  {
+   "name": "shade_deep",
+   "family": "neutral",
+   "hex": "#292942",
+   "rgb": [
+    41,
+    41,
+    66
+   ]
+  },
+  {
+   "name": "grey_mid",
+   "family": "neutral",
+   "hex": "#525252",
+   "rgb": [
+    82,
+    82,
+    82
+   ]
+  },
+  {
+   "name": "grey_warm",
+   "family": "neutral",
+   "hex": "#8C8473",
+   "rgb": [
+    140,
+    132,
+    115
+   ]
+  },
+  {
+   "name": "grey_pale",
+   "family": "neutral",
+   "hex": "#C5C5AD",
+   "rgb": [
+    197,
+    197,
+    173
+   ]
+  },
+  {
+   "name": "cream_hi",
+   "family": "wall",
+   "hex": "#FFF7DE",
+   "rgb": [
+    255,
+    247,
+    222
+   ]
+  },
+  {
+   "name": "cream",
+   "family": "wall",
+   "hex": "#F7E6BD",
+   "rgb": [
+    247,
+    230,
+    189
+   ]
+  },
+  {
+   "name": "cream_deep",
+   "family": "wall",
+   "hex": "#E6CE9C",
+   "rgb": [
+    230,
+    206,
+    156
+   ]
+  },
+  {
+   "name": "lav_hi",
+   "family": "wall",
+   "hex": "#D6C5EF",
+   "rgb": [
+    214,
+    197,
+    239
+   ]
+  },
+  {
+   "name": "lav",
+   "family": "wall",
+   "hex": "#B59CD6",
+   "rgb": [
+    181,
+    156,
+    214
+   ]
+  },
+  {
+   "name": "lav_deep",
+   "family": "wall",
+   "hex": "#7B6BA5",
+   "rgb": [
+    123,
+    107,
+    165
+   ]
+  },
+  {
+   "name": "sky_hi",
+   "family": "sky",
+   "hex": "#E6F7FF",
+   "rgb": [
+    230,
+    247,
+    255
+   ]
+  },
+  {
+   "name": "sky_lt",
+   "family": "sky",
+   "hex": "#B5E6F7",
+   "rgb": [
+    181,
+    230,
+    247
+   ]
+  },
+  {
+   "name": "sky",
+   "family": "sky",
+   "hex": "#6BC5EF",
+   "rgb": [
+    107,
+    197,
+    239
+   ]
+  },
+  {
+   "name": "sky_deep",
+   "family": "sky",
+   "hex": "#318CC5",
+   "rgb": [
+    49,
+    140,
+    197
+   ]
+  },
+  {
+   "name": "water",
+   "family": "sky",
+   "hex": "#196394",
+   "rgb": [
+    25,
+    99,
+    148
+   ]
+  },
+  {
+   "name": "water_deep",
+   "family": "sky",
+   "hex": "#103A63",
+   "rgb": [
+    16,
+    58,
+    99
+   ]
+  },
+  {
+   "name": "lime_hi",
+   "family": "green",
+   "hex": "#E6F7C5",
+   "rgb": [
+    230,
+    247,
+    197
+   ]
+  },
+  {
+   "name": "sage",
+   "family": "green",
+   "hex": "#C5DEA5",
+   "rgb": [
+    197,
+    222,
+    165
+   ]
+  },
+  {
+   "name": "leaf_lt",
+   "family": "green",
+   "hex": "#A5DE5A",
+   "rgb": [
+    165,
+    222,
+    90
+   ]
+  },
+  {
+   "name": "leaf",
+   "family": "green",
+   "hex": "#73C542",
+   "rgb": [
+    115,
+    197,
+    66
+   ]
+  },
+  {
+   "name": "leaf_mid",
+   "family": "green",
+   "hex": "#429C3A",
+   "rgb": [
+    66,
+    156,
+    58
+   ]
+  },
+  {
+   "name": "leaf_dk",
+   "family": "green",
+   "hex": "#297B31",
+   "rgb": [
+    41,
+    123,
+    49
+   ]
+  },
+  {
+   "name": "leaf_deep",
+   "family": "green",
+   "hex": "#195229",
+   "rgb": [
+    25,
+    82,
+    41
+   ]
+  },
+  {
+   "name": "leaf_shade",
+   "family": "green",
+   "hex": "#103A21",
+   "rgb": [
+    16,
+    58,
+    33
+   ]
+  },
+  {
+   "name": "olive",
+   "family": "green",
+   "hex": "#8C9C42",
+   "rgb": [
+    140,
+    156,
+    66
+   ]
+  },
+  {
+   "name": "teal_leaf",
+   "family": "green",
+   "hex": "#31947B",
+   "rgb": [
+    49,
+    148,
+    123
+   ]
+  },
+  {
+   "name": "wood_hi",
+   "family": "wood",
+   "hex": "#EFD6A5",
+   "rgb": [
+    239,
+    214,
+    165
+   ]
+  },
+  {
+   "name": "wood_lt",
+   "family": "wood",
+   "hex": "#D6AD6B",
+   "rgb": [
+    214,
+    173,
+    107
+   ]
+  },
+  {
+   "name": "wood",
+   "family": "wood",
+   "hex": "#B5844A",
+   "rgb": [
+    181,
+    132,
+    74
+   ]
+  },
+  {
+   "name": "wood_mid",
+   "family": "wood",
+   "hex": "#8C5A31",
+   "rgb": [
+    140,
+    90,
+    49
+   ]
+  },
+  {
+   "name": "wood_dk",
+   "family": "wood",
+   "hex": "#634221",
+   "rgb": [
+    99,
+    66,
+    33
+   ]
+  },
+  {
+   "name": "wood_deep",
+   "family": "wood",
+   "hex": "#422919",
+   "rgb": [
+    66,
+    41,
+    25
+   ]
+  },
+  {
+   "name": "wood_black",
+   "family": "wood",
+   "hex": "#291910",
+   "rgb": [
+    41,
+    25,
+    16
+   ]
+  },
+  {
+   "name": "clay_hi",
+   "family": "clay",
+   "hex": "#EFA57B",
+   "rgb": [
+    239,
+    165,
+    123
+   ]
+  },
+  {
+   "name": "clay",
+   "family": "clay",
+   "hex": "#D67B4A",
+   "rgb": [
+    214,
+    123,
+    74
+   ]
+  },
+  {
+   "name": "clay_dk",
+   "family": "clay",
+   "hex": "#AD5229",
+   "rgb": [
+    173,
+    82,
+    41
+   ]
+  },
+  {
+   "name": "clay_deep",
+   "family": "clay",
+   "hex": "#843A21",
+   "rgb": [
+    132,
+    58,
+    33
+   ]
+  },
+  {
+   "name": "soil",
+   "family": "clay",
+   "hex": "#522119",
+   "rgb": [
+    82,
+    33,
+    25
+   ]
+  },
+  {
+   "name": "soil_dark",
+   "family": "clay",
+   "hex": "#3A1910",
+   "rgb": [
+    58,
+    25,
+    16
+   ]
+  },
+  {
+   "name": "orange_hi",
+   "family": "warm",
+   "hex": "#FFB53A",
+   "rgb": [
+    255,
+    181,
+    58
+   ]
+  },
+  {
+   "name": "orange",
+   "family": "warm",
+   "hex": "#EF7B29",
+   "rgb": [
+    239,
+    123,
+    41
+   ]
+  },
+  {
+   "name": "orange_dk",
+   "family": "warm",
+   "hex": "#C55219",
+   "rgb": [
+    197,
+    82,
+    25
+   ]
+  },
+  {
+   "name": "gold",
+   "family": "warm",
+   "hex": "#F7CE4A",
+   "rgb": [
+    247,
+    206,
+    74
+   ]
+  },
+  {
+   "name": "gold_dk",
+   "family": "warm",
+   "hex": "#CE9C21",
+   "rgb": [
+    206,
+    156,
+    33
+   ]
+  },
+  {
+   "name": "yellow_hi",
+   "family": "warm",
+   "hex": "#FFF784",
+   "rgb": [
+    255,
+    247,
+    132
+   ]
+  },
+  {
+   "name": "red",
+   "family": "red",
+   "hex": "#EF5A4A",
+   "rgb": [
+    239,
+    90,
+    74
+   ]
+  },
+  {
+   "name": "red_dk",
+   "family": "red",
+   "hex": "#BD2921",
+   "rgb": [
+    189,
+    41,
+    33
+   ]
+  },
+  {
+   "name": "red_deep",
+   "family": "red",
+   "hex": "#7B1919",
+   "rgb": [
+    123,
+    25,
+    25
+   ]
+  },
+  {
+   "name": "pink_hi",
+   "family": "pink",
+   "hex": "#FFC5DE",
+   "rgb": [
+    255,
+    197,
+    222
+   ]
+  },
+  {
+   "name": "pink",
+   "family": "pink",
+   "hex": "#EF7BAD",
+   "rgb": [
+    239,
+    123,
+    173
+   ]
+  },
+  {
+   "name": "pink_dk",
+   "family": "pink",
+   "hex": "#CE4A7B",
+   "rgb": [
+    206,
+    74,
+    123
+   ]
+  },
+  {
+   "name": "plum",
+   "family": "pink",
+   "hex": "#842152",
+   "rgb": [
+    132,
+    33,
+    82
+   ]
+  },
+  {
+   "name": "lilac",
+   "family": "purple",
+   "hex": "#DEC5F7",
+   "rgb": [
+    222,
+    197,
+    247
+   ]
+  },
+  {
+   "name": "violet",
+   "family": "purple",
+   "hex": "#AD84DE",
+   "rgb": [
+    173,
+    132,
+    222
+   ]
+  },
+  {
+   "name": "violet_dk",
+   "family": "purple",
+   "hex": "#8452BD",
+   "rgb": [
+    132,
+    82,
+    189
+   ]
+  },
+  {
+   "name": "violet_deep",
+   "family": "purple",
+   "hex": "#4A297B",
+   "rgb": [
+    74,
+    41,
+    123
+   ]
+  },
+  {
+   "name": "mint_sage",
+   "family": "green",
+   "hex": "#A5D6C5",
+   "rgb": [
+    165,
+    214,
+    197
+   ]
+  },
+  {
+   "name": "sage_soft",
+   "family": "green",
+   "hex": "#9CBDA5",
+   "rgb": [
+    156,
+    189,
+    165
+   ]
+  },
+  {
+   "name": "moss",
+   "family": "green",
+   "hex": "#6B8C73",
+   "rgb": [
+    107,
+    140,
+    115
+   ]
+  },
+  {
+   "name": "teal_soft",
+   "family": "green",
+   "hex": "#6BAD94",
+   "rgb": [
+    107,
+    173,
+    148
+   ]
+  },
+  {
+   "name": "peach",
+   "family": "warm",
+   "hex": "#EFC5A5",
+   "rgb": [
+    239,
+    197,
+    165
+   ]
+  },
+  {
+   "name": "tan",
+   "family": "warm",
+   "hex": "#DEAD84",
+   "rgb": [
+    222,
+    173,
+    132
+   ]
+  },
+  {
+   "name": "khaki_lt",
+   "family": "warm",
+   "hex": "#D6BD8C",
+   "rgb": [
+    214,
+    189,
+    140
+   ]
+  },
+  {
+   "name": "dusty_rose",
+   "family": "pink",
+   "hex": "#B5636B",
+   "rgb": [
+    181,
+    99,
+    107
+   ]
+  },
+  {
+   "name": "mauve_gray",
+   "family": "wall",
+   "hex": "#B594AD",
+   "rgb": [
+    181,
+    148,
+    173
+   ]
+  },
+  {
+   "name": "dusk",
+   "family": "wall",
+   "hex": "#6B6B94",
+   "rgb": [
+    107,
+    107,
+    148
+   ]
+  }
+ ]
+}

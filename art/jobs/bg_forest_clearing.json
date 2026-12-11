@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "forest clearing for a cozy gardening game, ring of round-canopy forest trees with thick warm-brown trunks around the edges, a few cut tree stumps and pale dirt patches near the tree line, wide open clearing of short mossy grass across the middle, dappled late-morning light, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, sage-green and lime foliage, mossy grass, warm brown trunks, terracotta-tinted dirt, cream light through the canopy, soft lavender shadows, open grassy middle band with no objects where sprites will stand, nothing important in the top 4 rows or the top-right corner, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/bg_forest_clearing",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/forest_clearing_hires.png",
+    "timeout": 1800
+  }
+]

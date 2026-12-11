@@ -1,0 +1,50 @@
+[
+  {
+    "prompt": "a sunlit greenhouse interior, rows of small potted succulents on wooden shelves, glass panes at the top letting in soft daylight, cozy indoor gardening game, warm terracotta pots, sage-green foliage, warm cream walls, soft lavender shadows, wooden workbench, gentle late-afternoon window light, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, clear open counter surface across the lower third, nothing important in the bottom 8 pixels, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/bg_greenhouse",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/greenhouse_hires.png",
+    "timeout": 1800
+  },
+  {
+    "prompt": "a potting-shed corner with a wooden workbench covered in terracotta pots, small tools on a pegboard, a window on the left, cozy indoor gardening game, warm terracotta pots, sage-green foliage, warm cream walls, soft lavender shadows, wooden workbench, gentle late-afternoon window light, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, clear open counter surface across the lower third, nothing important in the bottom 8 pixels, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/bg_pottingshed",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/pottingshed_hires.png",
+    "timeout": 1800
+  },
+  {
+    "prompt": "a bright sunroom with a brick ledge full of flowering plants in terracotta pots, hanging vines at the top right, arched window behind, cozy indoor gardening game, warm terracotta pots, sage-green foliage, warm cream walls, soft lavender shadows, wooden workbench, gentle late-afternoon window light, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, clear open ledge across the lower third, nothing important in the bottom 8 pixels, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/bg_sunroom",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/sunroom_hires.png",
+    "timeout": 1800
+  },
+  {
+    "prompt": "a cozy plant shop interior with a wooden counter, shelves of potted succulents behind it, a small cash register, warm hanging lamp, cozy indoor gardening game, warm terracotta pots, sage-green foliage, warm cream walls, soft lavender shadows, wooden workbench, gentle late-afternoon window light, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, clear open counter surface across the lower third, nothing important in the bottom 8 pixels, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 0,
+    "prefix": "pb/bg_plantshop",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/plantshop_hires.png",
+    "timeout": 1800
+  }
+]
