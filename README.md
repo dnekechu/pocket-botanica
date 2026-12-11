@@ -8,9 +8,17 @@ toolchain (tcc-816, no raw 65816 asm), with a hand-rolled UI/render layer,
 SPC music played from converted IT modules, and a scripted art pipeline that
 keeps every pixel on a 16-color SNES palette.
 
-**Current release: v0.11 (build 012, 2026-12-10)** — see
+**Current release: v0.12 (build 013, 2026-12-10)** — see
 [`game/ISSUES.md`](game/ISSUES.md) for the build log and open issues; released
-ROMs live in [`game/archive-builds/`](game/archive-builds).
+ROMs live in [`game/archive-builds/`](game/archive-builds) — deliberate in-repo
+policy: every release keeps its exact 256 KB ROM next to the sources that
+produced it.
+
+Toolchain notes: the patched `gfx4snes` converter is built on demand from
+[`tools/gfx4snes/`](tools/gfx4snes) (its binary and objects are untracked build
+artifacts). `art/scripts/` is a legacy archive of one-shot art generators
+(including `gen_intro.py`, whose `res/intro_bg.png` the current game no longer
+uses); the live art pipeline is [`tools/art/`](tools/art).
 
 ## The game
 

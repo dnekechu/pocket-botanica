@@ -7,7 +7,7 @@ A running list of open issues, to-dos, and per-build observations.
 - **Numbering scheme.** Every build gets a sequential **build number**
   (`001`, `002`, …) that matches `game/archive-builds/pocketbotanica.sfc.NNN`.
   Major-revision labels (v0.4, v0.5, v0.6, …) are noted on top of a build when
-  one applies. The next build to be made is **012**.
+  one applies. The next build to be made is **013**.
 - **Open Issues** below is the live backlog (things not yet fixed). Each item
   gets a stable `[#N]` id and a tag. Move an item to a build's section (and mark
   it Fixed) when it ships.
@@ -28,19 +28,69 @@ A running list of open issues, to-dos, and per-build observations.
 | #6 | minor | art | open | Art vibrancy/hue refinement backlog: pass shipped in build 010 (v0.9); refinement backlog continues. Wall hue cast still cooler than the v0.5 reference; the on-screen R/B mirror of pipeline PNGs is unresolved; remaining locations still placeholders (#3). Full experiment log, knobs and open items in `tools/art/PROGRESS.md`. |
 | #8 | minor | art | open | Pre-existing artifact: vertical 2px-wide black dashed stripes at x ≡ 3,4 (mod 8), full screen height, over the art layer — visible in user emulator screenshots too, so not harness-only. Suspect systematic zero bits in the `.pic` sheet (index-0 pixels at columns 3-4) or an interlace-like fetch artifact. Present since at least v0.6; investigate with the art pipeline pass (#6). |
 | #10 | cosmetic | render | open | The text layer carries VOffset=1 (library default), so text/panels sit 1 px higher than the art grid. Both text and panel cells share the layer, so the UI is internally consistent and the shift is visually negligible; zero it (consoleSetTextOffset / BG1OInMode) if a future screen needs pixel-precise alignment with art. |
-| #11 | major | logic | open | **Forest clear-cut stall:** after felling all but one tree the last tree cannot be chopped — A presses go unresponsive (observed: 4 trees, 3 downed, the 4th frozen at health 2 with chops no longer registering). Found while verifying the transition screen during build-012 prep. The forest chop logic is byte-identical to v0.10 (`git diff` clean), so this is **pre-existing, not a perf regression** — but it blocks the clear-cut → transition reward flow. Needs ground-truth confirmation on a real emulator + a logic fix. |
+| #11 | major | logic | **fixed (headless-verified v0.12)** | **Forest clear-cut stall:** after felling all but one tree the last tree cannot be chopped — A presses go unresponsive (observed: 4 trees, 3 downed, the 4th frozen at health 2 with chops no longer registering). Found while verifying the transition screen during build-012 prep. The forest chop logic is byte-identical to v0.10 (`git diff` clean), so this is **pre-existing, not a perf regression** — but it blocks the clear-cut → transition reward flow. Needs ground-truth confirmation on a real emulator + a logic fix. |
 | #12 | minor | logic | **closed (misdiagnosis)** | **Lag-frame input drops:** the original observations were a headless-harness artifact — script `DUMP=` lines clobbered the injected button mask mid-frame (#15), not the game. User emulator re-test at v0.11 shows no drops. The library ISR still skips pad reads on lag frames, but retained mode (1.00 f/iter) makes those rare; if drops ever recur, latch pad state in the ISR unconditionally or edge-detect from a persistent snapshot. |
 | #13 | minor | render | open | **Screen-entry redraw hitch:** entering a screen redraws the whole text layer (2 KB memset + panel stamp + text + 0x800 DMA ≈ 66k ops, up to ~5 frames worst case), a brief hitch measured as transient 1.1–2.0 f/iter on entry/input frames. Steady state is 1.00. Could spread a redraw across frames or pre-render static screens to hide it. |
 | #14 | major | render | **fixed (user-confirmed, v0.11)** | **Forest minigame never displays + save-select freeze over windowsill (user-reported):** ROOT CAUSE FOUND (was not a DMA-channel interaction): `text_commit()` DMAs the 2 KB text map from main-loop context, but the loop's phase vs vblank is not stable across screens — `load_background()`'s `setScreenOn()` contains a blocking `WaitForVBlank()`, which leaves the loop top landing mid-active-display on some transitions (traced: commit DMA executed at V_Counter=155 vs 226 on working screens). Emulators (snes9x and friends block invalid VRAM access by default) **silently discard VRAM writes that land during active display**, so the map DMA was issued, completed on channel 0, and wrote nothing — the text layer stayed frozen on the previous screen while the art layer updated. Fix: the map DMA is deferred to the vblank NMI (`txt_dma_pending` flag; `vblank_idle()` runs the `dmaCopyVram`), which always fires inside vblank. Verified headless with blocking ON: save-select→hub and hub→forest commits now land; water ANIM micro-updates and 1.00 f/iter unchanged. |
 | #16 | major | logic | **fixed (user-confirmed, v0.11)** | **Forest minigame invisible + forest/shop panel sizing (user-reported, 2nd screenshot round):** ROOT CAUSE of the missing trees: pvsneslib `oamSet(id,...)`/`oamSetEx(id,...)` take the sprite id as a **byte offset into oamMemory (sprite index * 4)** (see `oamGetX(id) = oamMemory[id+0]`), but every call site passed the raw index — all 8 forest writes (and hub/water plant writes) collided into sprite 0, so at most one sprite ever reached the PPU. Fixed all call sites (`i * 4`, `slot * 4`, `sprite_idx * 4`, `forest_target * 4`). Also resized the border-only h=2 forest panels to real interiors (`text_panel(3,0,19,4)` + `(3,21,10,3)`, text on rows 1/2/22) and the shop panels to match their text rows (header 4 rows, merchant 5, list 7 at col 18, detail 3, footer 5; labels moved to col 20, cursor col 19). Verified headless: 4 distinct tree sprites in OAM + rendered; shop panels match content; "B:leave" fully visible. Note: forest "trees" render with the only existing plant sprite (succulent_01) — dedicated tree art is a future art task. |
 | #17 | minor | render | open | **Forest tree art:** forest minigame draws its trees with `plant_gfx_offset(0,0)` (succulent_01), so "trees" look like potted succulents. Acceptable as placeholder; needs dedicated tree/sapling sprite art when the sprite sheet grows. |
+| #18 | major | build | **fixed (v0.12)** | **Stale unpatched gfx4snes binary silently swapped R/B in regenerated palettes (found during build-013 verification):** the converter binary tracked in-tree (Dec 5 build) swapped red/blue in palette output; the tracked `res/*.pal` artifacts were correct, so nothing looked wrong until `make clean && make` (build-013 prep, R-03) forced regeneration with the bad binary - arrange/water/shop art then rendered with R and B channels swapped (hub art too, but the swap is easy to miss on some palettes). Fixed by rebuilding the converter from the tracked (patched) sources and adding a real prerequisite to the `$(GFXCONV)` hook (a prerequisite-less rule only fires when the binary is missing). Regenerated `.pal/.pic/.map/.as` now byte-match the tracked artifacts. |
+| #19 | minor | tooling | open | **Headless harness never persists SRAM:** `~/.snes9x-headless/` stays empty across runs, so every headless run starts from a blank SRAM. Save persistence (R-01 / save magic+version) therefore cannot be verified headlessly - it needs a real emulator run with a fresh `.srm`. Erase-confirm (title case 4) and the load path are likewise unreachable headlessly (empty SRAM means the title always takes the new-game branch). |
+| #20 | major | arch | open | **Module split (review R-05) + centralized invalidation (R-17):** split the 2,700-line `main.c` into `ui_text`, `save`, `content`, `rng/grid`, `screens_*` (snes_rules globs `src/*.c`, so the split is free at build level); host-compilable pure-logic modules enable native unit tests (would have caught R-02). Expect a non-identical binary; verify with the headless pixel suite. Scheduled before any content-heavy feature (per-location art, sprite sheet, equipment effects). |
+| #21 | major | render | open | **Sprite layer can't represent game data (review R-06):** `draw_loc_sprites` caps at 8 sprites vs 12/16/20 slots; `slot_y` has 2 rows vs `GRID_ROWS=5` (rows >=2 stack on row 1); `plant_gfx_offset` ignores species/stage so growth is invisible. Fix together with the sprite-sheet art work (per-row y, paging rule, species/stage tile mapping). |
+| #22 | cosmetic | design | open | **Forest gameplay is a fixed-layout waiting game (review R-18):** no avatar, static tree positions, always `count` dew. Design task: shuffle/respawn positions per visit, chop animation, or a real mini-interaction. |
+| #23 | minor | tooling | open | **Verification harness lives in /tmp (review R-22):** port the instrumented snes9x fork (probe patches + build script) into `tools/harness/` with the patches as a `.patch` + `build.sh`, so CI can run build-ROM-then-pixel-check on every PR. |
 | #15 | minor | tooling | open | **Headless harness script bug (found while debugging #14):** `DUMP=` script lines share frame slots with button events and were zeroing the injected button mask mid-frame, so any press coinciding with a dump never reached the game — misdiagnosed earlier as lag-frame input drops (#12). Fixed in the harness (DUMP-only events no longer clobber the mask). Also: `ALLOW_INVALID_VRAM` env var added to toggle `BlockInvalidVRAMAccess`, and joypad/NMI traces gated behind `REGTRACE`. Headless input scripts must hold buttons ≥4 frames (lag frames still skip ISR pad reads). |
 
 ---
 
 ## Build Log
 
-### Build 012 — v0.11 (current)
+### Build 013 — v0.12 (current)
+
+- **ROM:** `game/pocketbotanica.sfc` (md5 `1c4f265c0e794de7b1cb854d36e90c63`)
+  = `game/archive-builds/pocketbotanica.sfc.013` = `game/pocketbotanica-v0.12.sfc`
+- **Date:** 2026-12-10 — code-review remediation; user-directed release.
+
+Code-review remediation (`CODE_REVIEW_2026-12-10.md`, R-01..R-22):
+
+- **R-01:** header now declares RAM + battery SRAM (`CARTRIDGETYPE 02`,
+  `SRAMSIZE 02` in game/Makefile; hdr.asm regenerated). Saves were only
+  working on snes9x via its BSRAM auto-detect heuristic; strict emulators
+  and flash carts would not persist them.
+- **R-02 (#11):** forest chop sentinel `9999` -> `32767`; trees 0/6 were
+  unselectable, making CLEAR CUT unreachable. Headless: forest now clears
+  to "CLEAR CUT!! / Earned N dew!".
+- **R-03:** `res/ui_tiles.inc` Makefile rule + CWD-independent output path
+  in `gen_ui_tiles.py`; `make clean && make` works end to end.
+- **R-04/R-07:** save format gets magic (`'PB'`) + version (2) + field
+  clamping (`sanitize_save`); dead fields (`set_bonuses`, `visited_today`,
+  `plant_watered`) and dead code (`clear_bit`, `forest_trees`, `bg_map_*`)
+  removed. Old-format saves are rejected -> new game.
+- **R-08..R-16, R-19:** arrange DOWN wrap symmetry; one-shot unlock banner
+  (`seen_mask`); reveal timer ticks in every hub mode; shop sell prints the
+  real price; arrange/water/enc panels normalized to border+rows+border
+  (enc list/detail shifted below the 4-row header); RNG high-bit extraction
+  + boot-entropy seeding; erase-confirm substate before overwriting a save;
+  text layer made uniformly OBJ-behind (priority-bit strip per commit);
+  zero compiler warnings; sub-mode exits no longer re-upload the background.
+- **R-20/R-21:** gfx4snes binary + objects + `__pycache__` untracked and
+  ignored (converter built on demand); `windowsill_old.png` deleted and the
+  orphan `intro_bg.pic` rule removed; README documents the archive policy
+  and the legacy `art/scripts/` folder; SPEC/UI_REWORK_STATUS/ISSUES drift
+  fixed.
+- **Incident found while verifying (#18):** clean rebuild regenerated
+  palettes with the stale unpatched gfx4snes binary (R/B swapped);
+  converter rebuilt from source + hook prerequisite added; regenerated art
+  byte-matches the tracked artifacts.
+- **Deferred to 014+ (tracked):** R-05/R-17 module split (#20), R-06 sprite
+  layer (#21), R-18 forest design (#22), R-22 harness vendoring (#23).
+- **Verification:** headless battery on the final ROM - forest clear, all
+  six screens' panels, sell message, water ANIM commits, erase-confirm UI,
+  `make clean && make`, 0 warnings, 262144 B. Save persistence itself needs
+  a real-emulator check (#19): the headless harness never writes SRAM.
+
+### Build 012 — v0.11
 
 - **ROM:** `game/pocketbotanica.sfc` (md5 `51cab06dfe3e3896733db3ca69377847`)
   = `game/archive-builds/pocketbotanica.sfc.012` = `game/pocketbotanica-v0.11.sfc`

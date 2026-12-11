@@ -124,7 +124,10 @@ The previous per-frame `video_setup()` pattern (`setMode` + `setScreenOn` at all
 1. moved `slot_x/slot_y` to file scope. 2. single input pass per frame. 3. `oamInitGfxSet` called once (`succ_gfx_loaded`). 4. `consoleDrawText` character units (col 0-31, row 0-27); menu rows 20-25; row26 footer; "Day N  Dew: X" row0; location name row1. 5. sleep waits for **A or START** only. 6. forest all-trees-down → `clear_oam()` + `TRANS_CLEARCUT`, `transition_timer=120`, dest `STATE_HUB`, renders "CLEAR CUT!! / Earned %d dew!".
 
 ### ✅ SAVE_SIZE
-`savegame_t` = **206** bytes (tcc-816 even-pads; verified via generated asm); `SAVE_SIZE=206`; 2 slots = 412 B ≪ 8 KB SRAM. Initial state: dew=10, day=1, Windowsill, plants[0]=species1 st0, plants[1]=species8 st0, seed_stock[1]=3, seed_stock[8]=3, discovered clear.
+`savegame_t` = **200** bytes at v0.12+ (magic u16 + version u8 added, dead fields
+removed; tcc-816 even-pads; verified via generated asm); `SAVE_SIZE=sizeof`; 2 slots =
+400 B ≪ the 1 KB SRAM the header declares (CARTRIDGETYPE 02 / SRAMSIZE 02). Pre-v0.12
+structs were 206 B and carried no magic/version - they are rejected on load (new game). Initial state: dew=10, day=1, Windowsill, plants[0]=species1 st0, plants[1]=species8 st0, seed_stock[1]=3, seed_stock[8]=3, discovered clear.
 
 ### ⚠️ Rendering fix (v0.5 regression: text + sprites invisible) — SUPERSEDED by the title-hang fix above
 > **Note:** the architecture described in this section (per-frame `video_setup()`, title tiles 0x8000, font 0x3000 / text map 0x6800, per-frame `consoleInitDefaultText`) was the *intermediate* state and is what caused the title hang/flicker. It has been replaced — see "v0.5 title-screen hang + rendering fix" at the top. The root-cause list below is still valid history.
@@ -150,7 +153,7 @@ Root causes found in PVSnesLib source: (a) `consoleInit` was never called → `c
 - **Hub**: Renders windowsill BG, draws plant sprites (succulent_01), menu text, D-pad navigation
 - **Forest minigame**: Spawns 4-8 trees, A chops (3 hits), "CLEAR CUT!!" on completion, earns dew, returns to hub
 - **Sleep/Day advance**: "Goodnight..." → advance day → unlock locations by day threshold → save to SRAM → return to title
-- **Save/Load**: 2 SRAM slots (148B each), checksum validation, auto-new-game on corrupt save
+- **Save/Load**: 2 SRAM slots (200 B each at v0.12+; 148 B was pre-v0.5), magic+version+checksum validation, field clamping, auto-new-game on invalid/corrupt save
 - **Music**: SPC boot/play/process in title, hub, forest states
 - **State machine**: Non-blocking enter/update pattern with substates
 

@@ -41,7 +41,11 @@ import numpy as np
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 DUMP = sys.argv[1] if len(sys.argv) > 1 else os.path.join(_HERE, "font_glyphs.raw")
-OUT = "game/res/ui_tiles.inc"
+# Resolve the output from this file's location, not the CWD: the game Makefile
+# invokes it from game/ and a manual run may happen from the repo root
+# (review R-03/R-21).
+ROOT = os.path.dirname(os.path.dirname(_HERE))
+OUT = os.path.join(ROOT, "game", "res", "ui_tiles.inc")
 
 
 def load_mask(path):

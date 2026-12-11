@@ -94,5 +94,5 @@ capstone 65816 mode (broken).
 1. ~~User emulator pass~~ done 2026-12-09: boxes render correctly; the
    character-swap follow-up was caught on the user's emulator and fixed.
 2. ~~Formalize build 010~~ done: archived `.sfc.010` = `pocketbotanica-v0.9.sfc`,
-   ISSUES.md build log updated. Push to GitHub pending credentials.
+   ISSUES.md build log updated. Pushed (v0.11 = 7fa7a58; v0.12 = build 013 follow-up).
 3. Open backlog afterwards: #10, #8, #3, #6, loop throttling re-check.
