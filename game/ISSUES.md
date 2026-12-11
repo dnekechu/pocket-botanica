@@ -66,7 +66,10 @@ and plant sprites sitting on the windowsill instead of the table.
   {50,96,142,188} (col 0 was left of the table's slanted back-left edge);
   coordinates measured off the source art, wood spans y 124..166 /
   x 34..202 at the back edge.
-- **ROM:** `game/pocketbotanica.sfc` md5 `0144d853449fc6f8f9fd9603317557ba`
+- **Title regenerated** from artwork_source/title_hires.png with neutral
+  knobs (--size 256 224); title_bg.pic 26,304 B, within the 28,672 B
+  tile-budget. On-screen title now source-faithful too.
+- **ROM:** `game/pocketbotanica.sfc` md5 `3df24d4f9b17d85eee9115f0f664f221`
   (clean rebuild deterministic); headless battery: hub/arrange/water/title
   renders verified against source hues; 0 warnings; 262144 B.
 
