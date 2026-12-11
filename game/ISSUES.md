@@ -82,6 +82,20 @@ and plant sprites sitting on the windowsill instead of the table.
   on the 8px map grid. ROM md5 `c2439a86fab58d7d76de4404745c59d4`,
   262144 B, 0 warnings, deterministic. Awaiting user emulator review.
 
+- **Pip triage + stale-intermediate build fix (user-reported "no pips"):**
+  headless self-triage showed the pip path (map cells -> text_commit ->
+  vblank DMA -> BG1 fetch) was correct all along and pips render in a clean
+  build (15 pips x 16 lime px, 3->2->1->stump per chop). The discrepancy
+  traced to a BUILD bug, not a render bug: the generated `.inc` files feed
+  the tcc step (`main.c -> main.ps`), but the Makefile pinned them to
+  `src/main.obj`, so make rebuilt main.obj from a STALE main.ps (its only
+  prerequisite is main.c). snes_rules deletes main.ps/main.asm only on a
+  SUCCESSFUL build, so an interrupted build (e.g. `make | head`, SIGPIPE)
+  strands a stale main.ps that later builds silently reuse -- the
+  regenerated blob never reaches the ROM. Fixed by pinning the .inc list to
+  `src/main.ps` (first link of the chain). Verified: a stranded garbage
+  main.ps + touched .inc now forces tcc to re-run.
+
 - **Palette ground truth (#6):** vibrancy pass reverted (prepare_art.py
   defaults sat/pal-sat/pal-val = 1.0); windowsill regenerated from
   artwork_source/windowsill_256x224.png.
