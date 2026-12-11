@@ -32,6 +32,7 @@
 #include "res/ui_tiles.inc"
 #include "res/windowsill.inc"
 #include "res/title_bg.inc"
+#include "res/forest_clearing.inc"
 #include "res/succulent_01.inc"
 
 extern char SOUNDBANK__;
@@ -2475,6 +2476,14 @@ static void forest_enter(void)
 {
     forest_tree_count = rand_range(4, 8);
     forest_substate = 0;
+    /* Forest clearing scene (art/jobs/bg_forest_clearing.json, seed 0):
+     * swap the art layer for the duration of the minigame. Both exit
+     * paths (flee / clear-cut transition) set hub_dirty, so hub_update
+     * reloads the location background on the way out. */
+    load_background(&forest_clearing_til, &forest_clearing_pal, &forest_clearing_map,
+                    (&forest_clearing_tilend - &forest_clearing_til),
+                    (&forest_clearing_palend - &forest_clearing_pal),
+                    (u16)((u8 *)&forest_clearing_mapend - (u8 *)&forest_clearing_map));
     game_state = STATE_FOREST;
 }
 
@@ -2627,7 +2636,7 @@ static void transition_update(void)
         if (text_needs_draw())
         {
             text_gen_drawn = text_gen;
-            /* Keep the (windowsill) background; show the reward screen */
+            /* Keep the forest-clearing background; show the reward screen */
             text_overlay();
             text_panel(3, 9, 20, 7);
             consoleDrawText(6, 10, "CLEAR CUT!!");
