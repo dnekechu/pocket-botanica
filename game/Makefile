@@ -107,9 +107,10 @@ res/forest_clearing.pic: res/forest_clearing.png
 # Forest tree + stump sprites (art/jobs/spr_forest_tree.json, seed 0) as
 # ONE 32x16 OBJ sheet: both share the OBJ palette, and a single sheet keeps
 # one 16-color CGRAM group for the forest scene. Tile layout (verified from
-# the .pic bytes): sprite 1 = 8x8-tile slots 0,1,16,17; sprite 2 = 2,3,18,19,
-# i.e. pvsneslib gfxoffset SPRITE_TILE_BASE and SPRITE_TILE_BASE+4 (16-byte
-# units). The sheet is derived deterministically from the two source sprites.
+# the .pic bytes): sprite 0 = 8x8-tile slots 0,1,16,17; sprite 1 = 2,3,18,19.
+# pvsneslib gfxoffset counts 32-byte tiles, so tree = SPRITE_TILE_BASE and
+# stump = SPRITE_TILE_BASE+2 (the old +4 hit zero padding - ISSUES #31).
+# The sheet is derived deterministically from the two source sprites.
 res/forest_objs.png: res/forest_tree.png res/forest_stump.png
 	@echo build forest OBJ sheet ...
 	python3 -c "from PIL import Image; t=Image.open('res/forest_tree.png').convert('P'); s=Image.open('res/forest_stump.png').convert('P'); assert t.getpalette()==s.getpalette(), 'sprite palettes differ'; sh=Image.new('P',(32,16)); sh.paste(t,(0,0)); sh.paste(s,(16,0)); sh.putpalette(t.getpalette()); sh.save('res/forest_objs.png')"

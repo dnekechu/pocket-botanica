@@ -93,12 +93,15 @@ extern char SOUNDBANK__;
 /* OAM tile number for the first sprite tile: VRAM byte offset / 16 */
 #define SPRITE_TILE_BASE   (VRAM_SPRITE_TILES / 16)
 
-/* Forest OBJ sheet (res/forest_objs.png: tree | stump, 32x16). Each 16x16
- * sprite occupies 8x8-tile slots 0,1,16,17 in its own 1024 B block; on the
- * sheet the stump starts at tile slot 2 = +64 B = +4 in pvsneslib's
- * 16-byte gfxoffset units. */
+/* Forest OBJ sheet (res/forest_objs.png: tree | stump, 32x16). gfx4snes
+ * packs sprite k into 8x8-tile slots 2k, 2k+1 (top strips) and 16+2k,
+ * 17+2k (bottom strips) of its 1024 B block, so the stump (sprite 1)
+ * starts at tile slot 2. pvsneslib's gfxoffset is in 32-byte TILE units
+ * (oamSet writes it straight into OAM byte 2), so the stump is +2, not
+ * +4: the old +4 pointed into the block's zero padding and chopped trees
+ * vanished instead of leaving a stump (ISSUES #31). */
 #define FOREST_TREE_GFX    SPRITE_TILE_BASE
-#define FOREST_STUMP_GFX   (SPRITE_TILE_BASE + 4)
+#define FOREST_STUMP_GFX   (SPRITE_TILE_BASE + 2)
 
 /* Slot grid geometry (text grid + sprite placement) */
 #define GRID_COLS      4
