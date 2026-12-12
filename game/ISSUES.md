@@ -40,14 +40,23 @@ A running list of open issues, to-dos, and per-build observations.
 | #21 | major | render | open | **Sprite layer can't represent game data (review R-06):** `draw_loc_sprites` caps at 8 sprites vs 12/16/20 slots; `slot_y` has 2 rows vs `GRID_ROWS=5` (rows >=2 stack on row 1); `plant_gfx_offset` ignores species/stage so growth is invisible. Fix together with the sprite-sheet art work (per-row y, paging rule, species/stage tile mapping). |
 | #22 | cosmetic | design | open | **Forest gameplay is a fixed-layout waiting game (review R-18):** no avatar, static tree positions, always `count` dew. Design task: shuffle/respawn positions per visit, chop animation, or a real mini-interaction. |
 | #23 | minor | tooling | **harness vendored 2026-12-11** | **Verification harness lives in /tmp (review R-22):** the headless frontend (`headless.cpp`), build script, `EMULATOR.md`, `decode.py`, and scene scripts now live in `tools/harness/` (durable, checked in); the snes9x core is stock 1.53 so upstream tarball + these two files rebuild it (EMULATOR.md §2). Remaining: wire CI to run build-ROM-then-pixel-check on every PR, and add more scene scripts. |
-| #24 | minor | audio | **fixed 2026-12-11, awaiting user ears** | **Forest mini-game needs its own music:** play the original unused title track "pollen resurrection" (`res/music_archive/pocket_botanica_energetic_v1.it`, tag `pollen resurrection (R)`) when the forest mini-game starts, looped, until the player returns to the Windowsill, at which point the existing windowsill music resumes. Notes: today every scene shares one soundbank/`music_playing` flag (`src/main.c` ~L428, title manages its own music); a second song means a multi-song soundbank or a second spc + switch in `forest_enter()`/exit restore. Verify with the headless harness that the swap state machine doesn't stall (audio itself needs the user's ears). |
+| #24 | minor | audio | **fixed + user-confirmed 2026-12-11** | **Forest mini-game needs its own music:** play the original unused title track "pollen resurrection" (`res/music_archive/pocket_botanica_energetic_v1.it`, tag `pollen resurrection (R)`) when the forest mini-game starts, looped, until the player returns to the Windowsill, at which point the existing windowsill music resumes. Notes: today every scene shares one soundbank/`music_playing` flag (`src/main.c` ~L428, title manages its own music); a second song means a multi-song soundbank or a second spc + switch in `forest_enter()`/exit restore. Verify with the headless harness that the swap state machine doesn't stall (audio itself needs the user's ears). |
 | #15 | minor | tooling | open | **Headless harness script bug (found while debugging #14):** `DUMP=` script lines share frame slots with button events and were zeroing the injected button mask mid-frame, so any press coinciding with a dump never reached the game — misdiagnosed earlier as lag-frame input drops (#12). Fixed in the harness (DUMP-only events no longer clobber the mask). Also: `ALLOW_INVALID_VRAM` env var added to toggle `BlockInvalidVRAMAccess`, and joypad/NMI traces gated behind `REGTRACE`. Headless input scripts must hold buttons ≥4 frames (lag frames still skip ISR pad reads). |
 
 ---
 
 ## Build Log
 
-### Post-013 fixes (un-archived, pre-014)
+### Build 014 — v0.13 (current)
+
+- **ROM:** `game/pocketbotanica.sfc` md5 `a7eb52e977880d36e06973a04d0e0119`
+  = `game/archive-builds/pocketbotanica.sfc.014` = `game/pocketbotanica-v0.13.sfc`
+- **Date:** 2026-12-11 — user-directed release. User emulator review
+  confirmed the requantized title art and the forest music; clean rebuild
+  (`make clean && make`): 0 warnings, 262144 B, regenerated res artifacts
+  byte-match the tracked copies.
+
+Contents (post-013 fixes):
 
 User emulator report on v0.12: hub palette "completely off" vs source art,
 and plant sprites sitting on the windowsill instead of the table.
@@ -81,7 +90,8 @@ and plant sprites sitting on the windowsill instead of the table.
   each tree (rows 15/19), erased+rewritten on entry and every chop.
   Tree row-2 x nudged 4px so the 3-pip run centers under the 16px sprite
   on the 8px map grid. ROM md5 `c2439a86fab58d7d76de4404745c59d4`,
-  262144 B, 0 warnings, deterministic. Awaiting user emulator review.
+  262144 B, 0 warnings, deterministic. Headless-verified; forest reviewed
+  again at build-014 sign-off (music check) with no pip complaint.
 
 - **Pip triage + stale-intermediate build fix (user-reported "no pips"):**
   headless self-triage showed the pip path (map cells -> text_commit ->
@@ -110,7 +120,7 @@ and plant sprites sitting on the windowsill instead of the table.
   0.0666/0.1430, tiles 794/896; promoted with the documented per-asset
   gate margin `--max-delta-mean 0.061`. ROM verified (cobalt word 0x3C62
   in title .pal slot 1, old words gone; headless boot frame shows cobalt
-  pots). Awaiting user emulator review.
+  pots). User-confirmed 2026-12-11 (build 014).
 
 - **Forest music (#24):** the soundbank now carries two modules -
   `res/pollen_ressurrection.it` (copy of `res/music_archive/
@@ -145,7 +155,7 @@ and plant sprites sitting on the windowsill instead of the table.
   (clean rebuild deterministic); headless battery: hub/arrange/water/title
   renders verified against source hues; 0 warnings; 262144 B.
 
-### Build 013 — v0.12 (current)
+### Build 013 — v0.12
 
 - **ROM:** `game/pocketbotanica.sfc` (md5 `1c4f265c0e794de7b1cb854d36e90c63`)
   = `game/archive-builds/pocketbotanica.sfc.013` = `game/pocketbotanica-v0.12.sfc`
