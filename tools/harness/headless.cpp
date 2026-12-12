@@ -135,7 +135,7 @@ extern unsigned long long g_s9x_op_count;	/* defined in cpuexec.cpp */
 extern unsigned long long g_s9x_fn[8];
 extern unsigned long long g_s9x_nmi_idle;
 extern unsigned long long g_s9x_nmi_cv;
-struct s9x_trace_ent;
+struct s9x_trace_ent { unsigned long long v; };  /* 8 B/entry, matches the fwrite below */
 extern s9x_trace_ent g_s9x_trace[];
 extern unsigned long long g_s9x_trace_idx;
 extern unsigned int g_s9x_trace_frame;
@@ -144,6 +144,25 @@ extern int g_s9x_trace_on;
 unsigned long g_s9x_hist_work[131072];
 unsigned long g_s9x_hist_idle[131072];
 extern unsigned long *g_s9x_hist;
+
+/* --- clean-build stubs -----------------------------------------------------
+ * The perf-investigation counters above were defined by patches to
+ * cpuexec.cpp/ppu.cpp/dma.cpp made during the 60 Hz renderer work; those
+ * patches were never vendored (the core is stock 1.53 per README). The
+ * weak definitions below let this frontend link against the UNPATCHED
+ * core: every trace env var (OPS/TRACE/TRACER/REGTRACE) then reads inert
+ * zeros instead of crashing at link time. If a patched core IS linked,
+ * its strong definitions win and the instrumentation works as before. */
+__attribute__((weak)) unsigned long long g_s9x_op_count = 0;
+__attribute__((weak)) unsigned long long g_s9x_fn[8] = { 0 };
+__attribute__((weak)) unsigned long long g_s9x_nmi_idle = 0;
+__attribute__((weak)) unsigned long long g_s9x_nmi_cv = 0;
+__attribute__((weak)) s9x_trace_ent g_s9x_trace[1 << 20] = { { 0 } };
+__attribute__((weak)) unsigned long long g_s9x_trace_idx = 0;
+__attribute__((weak)) unsigned int g_s9x_trace_frame = 0;
+__attribute__((weak)) int g_s9x_trace_on = 0;
+__attribute__((weak)) unsigned long *g_s9x_hist = NULL;
+/* -------------------------------------------------------------------------- */
 
 /* ------------------------------------------------------------------ */
 /* File / directory helpers                                            */

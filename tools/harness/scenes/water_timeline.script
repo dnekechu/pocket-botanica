@@ -1,0 +1,56 @@
+# Dense timeline probe for ISSUES #25: same path to the watering anim, then
+# dump the text map every 4 emulator frames through the whole 45-frame anim
+# and past its end (no exit press) to see whether WATER_RESULT ever renders.
+120 A
+124
+180 A
+184
+240 DOWN
+244
+280 A
+284
+320 A
+324
+332 DUMP=/tmp/opencode/dt_332.raw
+336 DUMP=/tmp/opencode/dt_336.raw
+340 DUMP=/tmp/opencode/dt_340.raw
+344 DUMP=/tmp/opencode/dt_344.raw
+348 DUMP=/tmp/opencode/dt_348.raw
+352 DUMP=/tmp/opencode/dt_352.raw
+356 DUMP=/tmp/opencode/dt_356.raw
+360 DUMP=/tmp/opencode/dt_360.raw
+364 DUMP=/tmp/opencode/dt_364.raw
+368 DUMP=/tmp/opencode/dt_368.raw
+372 DUMP=/tmp/opencode/dt_372.raw
+376 DUMP=/tmp/opencode/dt_376.raw
+380 DUMP=/tmp/opencode/dt_380.raw
+384 DUMP=/tmp/opencode/dt_384.raw
+388 DUMP=/tmp/opencode/dt_388.raw
+392 DUMP=/tmp/opencode/dt_392.raw
+396 DUMP=/tmp/opencode/dt_396.raw
+400 DUMP=/tmp/opencode/dt_400.raw
+404 DUMP=/tmp/opencode/dt_404.raw
+408 DUMP=/tmp/opencode/dt_408.raw
+412 DUMP=/tmp/opencode/dt_412.raw
+416 DUMP=/tmp/opencode/dt_416.raw
+420 DUMP=/tmp/opencode/dt_420.raw
+424 DUMP=/tmp/opencode/dt_424.raw
+428 DUMP=/tmp/opencode/dt_428.raw
+432 DUMP=/tmp/opencode/dt_432.raw
+436 DUMP=/tmp/opencode/dt_436.raw
+440 DUMP=/tmp/opencode/dt_440.raw
+444 DUMP=/tmp/opencode/dt_444.raw
+448 DUMP=/tmp/opencode/dt_448.raw
+452 DUMP=/tmp/opencode/dt_452.raw
+456 DUMP=/tmp/opencode/dt_456.raw
+460 DUMP=/tmp/opencode/dt_460.raw
+464 DUMP=/tmp/opencode/dt_464.raw
+468 DUMP=/tmp/opencode/dt_468.raw
+472 DUMP=/tmp/opencode/dt_472.raw
+476 DUMP=/tmp/opencode/dt_476.raw
+480 DUMP=/tmp/opencode/dt_480.raw
+484 DUMP=/tmp/opencode/dt_484.raw
+488 DUMP=/tmp/opencode/dt_488.raw
+492 DUMP=/tmp/opencode/dt_492.raw
+496 DUMP=/tmp/opencode/dt_496.raw
+500 DUMP=/tmp/opencode/dt_500.raw

@@ -1,6 +1,24 @@
 #!/bin/bash
 # Build the snes9x 1.53 core with a headless frontend.
 cd "$(dirname "$0")" || exit 1
+
+# Apply vendored core patches (patches/README.md). The stock core needs two
+# local modifications for headless runs: scripted-input injection in
+# controls.cpp and the SPC mirror-read guard in apu/SNES_SPC.cpp. Idempotent:
+# re-copying over an already-patched tree is a no-op.
+if [ -f patches/controls.cpp ] && [ -f patches/SNES_SPC.cpp ]; then
+  cp patches/controls.cpp controls.cpp || exit 1
+  cp patches/SNES_SPC.cpp apu/SNES_SPC.cpp || exit 1
+  grep -q "LOCAL PATCH" controls.cpp && grep -q "LOCAL PATCH" apu/SNES_SPC.cpp || {
+    echo "ERROR: vendored patches lack LOCAL PATCH markers - wrong files?"
+    exit 1
+  }
+  echo "applied vendored core patches (controls.cpp, apu/SNES_SPC.cpp)"
+else
+  echo "WARNING: patches/ not found - building with STOCK core."
+  echo "         Scene-script input and SPC mirror reads will not work."
+fi
+
 rm -rf build
 mkdir -p build/apu build/filter
 cd build

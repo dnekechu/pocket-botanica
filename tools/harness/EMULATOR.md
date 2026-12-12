@@ -32,9 +32,16 @@ mkdir -p /tmp/opencode && cd /tmp/opencode
 curl -L -o snes9x-1.53.tar.gz https://codeload.github.com/libretro/snes9x/tar.gz/refs/tags/1.53
 tar xzf snes9x-1.53.tar.gz            # → snes9x-1.53/
 cd snes9x-1.53
-# recreate headless.cpp (below) + build-headless.sh (below), then:
+# copy in headless.cpp + build-headless.sh + patches/ (below / from the repo), then:
 ./build-headless.sh                   # → build/snes9x-headless, prints "BUILD OK: <n> bytes"
 ```
+
+The build needs **three** repo assets copied into the tree root: `headless.cpp`,
+`build-headless.sh`, and the `patches/` directory (two modified core files —
+scripted-input injection in `controls.cpp`, SPC mirror-read guard in
+`apu/SNES_SPC.cpp`; `build-headless.sh` applies them automatically and fails
+loudly if the `LOCAL PATCH` markers are missing). Never patch the tree by
+hand — hand patches are lost on the next rebuild-from-tarball.
 
 The existing `headless.cpp` and `build-headless.sh` in the tree are the working versions; if the
 tree is gone, the essentials are below. (Keep the file headers/credits from the snes9x sources
@@ -46,6 +53,24 @@ when recreating.)
 #!/bin/bash
 # Build the snes9x 1.53 core with a headless frontend.
 cd "$(dirname "$0")" || exit 1
+
+# Apply vendored core patches (patches/README.md). The stock core needs two
+# local modifications for headless runs: scripted-input injection in
+# controls.cpp and the SPC mirror-read guard in apu/SNES_SPC.cpp. Idempotent:
+# re-copying over an already-patched tree is a no-op.
+if [ -f patches/controls.cpp ] && [ -f patches/SNES_SPC.cpp ]; then
+  cp patches/controls.cpp controls.cpp || exit 1
+  cp patches/SNES_SPC.cpp apu/SNES_SPC.cpp || exit 1
+  grep -q "LOCAL PATCH" controls.cpp && grep -q "LOCAL PATCH" apu/SNES_SPC.cpp || {
+    echo "ERROR: vendored patches lack LOCAL PATCH markers - wrong files?"
+    exit 1
+  }
+  echo "applied vendored core patches (controls.cpp, apu/SNES_SPC.cpp)"
+else
+  echo "WARNING: patches/ not found - building with STOCK core."
+  echo "         Scene-script input and SPC mirror reads will not work."
+fi
+
 rm -rf build
 mkdir -p build/apu build/filter
 cd build

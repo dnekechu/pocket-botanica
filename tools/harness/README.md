@@ -12,7 +12,10 @@ source tree live outside the repo and are rebuilt on demand.
 
 - `headless.cpp` — the headless frontend (input scripts + framebuffer dump).
   Replaces the snes9x GUI frontends; all instrumentation lives here.
-- `build-headless.sh` — compiles `headless.cpp` against the snes9x 1.53 core.
+- `build-headless.sh` — compiles `headless.cpp` against the snes9x 1.53 core,
+  applying the vendored core patches from `patches/` first.
+- `patches/` — the two modified snes9x core files (full-file copies with
+  `LOCAL PATCH` comments); see `patches/README.md`.
 - `EMULATOR.md` — full reference: rebuild-from-upstream recipe, port facts,
   raw dump format, palette caveats, known-good reference data.
 - `decode.py` — raw frame dump -> PNG (`decode.py in.raw [out.png]`).
@@ -28,11 +31,16 @@ curl -L -o snes9x-1.53.tar.gz \
 tar xzf snes9x-1.53.tar.gz && cd snes9x-1.53
 cp <repo>/tools/harness/headless.cpp .
 cp <repo>/tools/harness/build-headless.sh .
+cp -r <repo>/tools/harness/patches .
 ./build-headless.sh        # -> build/snes9x-headless, prints "BUILD OK"
 ```
 
-The snes9x core is stock 1.53; only `headless.cpp` is ours, so the upstream
-tarball + these two files is a complete, reproducible build (EMULATOR.md §2).
+The snes9x core is stock 1.53 plus two vendored core patches under
+`patches/` (scripted-input injection in `controls.cpp`, SPC mirror-read
+guard in `apu/SNES_SPC.cpp`); `build-headless.sh` applies them
+automatically. The upstream tarball + these files is a complete,
+reproducible build (EMULATOR.md §2, patches/README.md). Never patch the
+tree by hand — hand patches are lost on the next rebuild.
 
 ## Run a scene and look at it
 

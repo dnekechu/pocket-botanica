@@ -1969,6 +1969,20 @@ static void water_enter(void)
     hub_mode = HUB_MODE_WATER;
 }
 
+/* Retained-mode water: the WATER_ANIM droplet animation would need a full
+ * text redraw every frame for 45 frames (measured ~5 frames per full redraw
+ * - far over budget). Instead the droplets are micro-updated: three cells
+ * move every 4 frames (phase = water_timer/4), so each step writes one
+ * space + one glyph cell straight into the WRAM text map and flags the map
+ * dirty; text_commit() then DMAs the map. No memset, no panel re-stamp.
+ *
+ * water_prev_dr[] tracks the row each droplet was last drawn at, so a step
+ * only rewrites cells that actually moved. It MUST be seeded to exactly the
+ * rows water_render() drew (the ANIM branch below does this), or the first
+ * micro step erases at stale rows - on ANIM entry that wrote spaces over the
+ * header border and left permanent holes (ISSUES #25). */
+static u8 water_prev_dr[3];
+
 static void water_render(void)
 {
     u8 loc = save->current_loc;
@@ -2000,14 +2014,24 @@ static void water_render(void)
     else if (water_sub == WATER_ANIM)
     {
         /* Plants + simple falling-droplet animation
-         * (no particle sprite art yet - see SPEC 2 visual elements) */
+         * (no particle sprite art yet - see SPEC 2 visual elements).
+         *
+         * Droplet rows are 4-6: clear of the header panel (rows 0-3) and
+         * the prompt panel (rows 9-13). That matters because the micro
+         * updates in water_anim_step() erase the old droplet cell by
+         * writing tile 0, and micro frames register no panel rects, so
+         * text_commit() has no BOX_FILL to repair them with - any droplet
+         * cell inside a panel would leave a permanent hole in the border
+         * or the header text (ISSUES #25). Outside both panels a tile-0
+         * cell is transparent, i.e. exactly the "droplet left" look. */
         draw_loc_sprites(loc);
         for (k = 0; k < 3; k++)
         {
-            dr = (u8)(2 + ((water_timer / 4) + k) % 3);
+            dr = (u8)(4 + ((water_timer / 4) + k) % 3);
             consoleDrawText(10 + k * 5, dr, "|");
+            water_prev_dr[k] = dr;   /* seed tracker to what was drawn */
         }
-        consoleDrawText(8, 9, "Watering...");
+        consoleDrawText(8, 11, "Watering...");
     }
     else /* WATER_RESULT */
     {
@@ -2018,13 +2042,9 @@ static void water_render(void)
 
 }
 
-/* Retained-mode water: the WATER_ANIM droplet animation would need a full
- * text redraw every frame for 45 frames (measured ~5 frames per full redraw
- * - far over budget). Instead the droplets are micro-updated: three cells
- * move every 4 frames (phase = water_timer/4), so each step writes one
- * space + one glyph cell straight into the WRAM text map and flags the map
- * dirty; text_commit() then DMAs the map. No memset, no panel re-stamp. */
-static u8 water_prev_dr[3];
+/* water_prev_dr[] is seeded by water_render()'s ANIM branch (see its
+ * definition above water_enter) - single source of truth for what the
+ * droplets were last drawn at. */
 
 static void water_droplet_cell(u16 *map, u8 row, u8 col, u8 ch)
 {
@@ -2047,7 +2067,7 @@ static void water_anim_step(u8 loc)
      * budget (measured 2.0 f/iter with it, 1.0 without). */
     for (k = 0; k < 3; k++)
     {
-        dr = (u8)(2 + ((ph + k) % 3));
+        dr = (u8)(4 + ((ph + k) % 3));
         col = (u8)(10 + k * 5);
         if (dr != water_prev_dr[k])
         {
@@ -2141,12 +2161,8 @@ static void water_update(void)
             }
             if (text_needs_draw())
             {
-                u8 k;
                 text_gen_drawn = text_gen;
-                water_render();
-                /* seed the droplet tracker with the positions just drawn */
-                for (k = 0; k < 3; k++)
-                    water_prev_dr[k] = (u8)(2 + (((water_timer / 4) + k) % 3));
+                water_render();   /* also seeds water_prev_dr to drawn rows */
             }
             break;
 

@@ -1,0 +1,26 @@
+# Watering-animation corruption repro (ISSUES #25).
+# Boot -> new game -> hub -> Water menu -> confirm -> dump every phase of
+# the 45-frame WATER_ANIM plus baselines before/after.
+# Timing follows forest_pip.script: A@120 starts the game, A@180 confirms,
+# menu is live by ~200. Cursor starts on Arrange; one DOWN -> Water.
+120 A
+124
+180 A
+184
+220 DUMP=/tmp/opencode/dump_water_hub.raw
+240 DOWN
+244
+280 A
+284
+300 DUMP=/tmp/opencode/dump_water_prompt.raw
+320 A
+324
+332 DUMP=/tmp/opencode/dump_water_anim1.raw
+344 DUMP=/tmp/opencode/dump_water_anim2.raw
+356 DUMP=/tmp/opencode/dump_water_anim3.raw
+# WATER_ANIM ends ~frame 385 (A@320 registers ~324 + 45-frame timer), so the
+# result dump must land after that; B@420 exits RESULT back to the hub.
+400 DUMP=/tmp/opencode/dump_water_result.raw
+420 A
+424
+460 DUMP=/tmp/opencode/dump_water_back.raw
