@@ -426,6 +426,10 @@ static u8 reveal_new = 0;
 
 /* Music flag */
 static u8 music_playing = 0;
+/* Module currently loaded in the SPC (MOD_* from soundbank.h). The forest
+ * mini-game swaps in the original unused title track; hub restores the
+ * theme (ISSUES #24). */
+static u8 music_module = 0;
 
 /* Title screen sub-state */
 static u8 title_substate = 0;
@@ -1376,6 +1380,12 @@ static void title_update(void)
              * NMITIMEN and would hang WaitForVBlank(). */
             if (!music_playing)
             {
+                if (music_module != MOD_POCKET_BOTANICA_GARDEN)
+                {
+                    spcStop();
+                    spcLoad(MOD_POCKET_BOTANICA_GARDEN);
+                    music_module = MOD_POCKET_BOTANICA_GARDEN;
+                }
                 spcPlay(0);
                 spcSetModuleVolume(100);
                 music_playing = 1;
@@ -2885,16 +2895,45 @@ int main(void)
         text_commit();              /* push last frame's map during vblank */
         spcProcess();
 
-        /* Music management: hub/forest play the theme; sleep and
-         * transitions are silent; the title manages its own music.
-         * The driver/module are already loaded, so never call spcBoot()
-         * here - it disables NMI and would freeze the main loop. */
-        if ((game_state == STATE_HUB || game_state == STATE_FOREST) &&
-            !music_playing)
+        /* Music management: hub plays the theme; forest plays the original
+         * unused title track ("pollen resurrection", ISSUES #24) looped
+         * until the player returns to the windowsill; sleep and transitions
+         * are silent; the title manages its own music. The driver is booted
+         * once in main(), so never call spcBoot() here - it disables NMI
+         * and would freeze the main loop. */
+        if (game_state == STATE_FOREST)
         {
-            spcPlay(0);
-            spcSetModuleVolume(100);
-            music_playing = 1;
+            if (music_module != MOD_POLLEN_RESSURRECTION)
+            {
+                spcStop();
+                music_playing = 0;
+                spcLoad(MOD_POLLEN_RESSURRECTION);
+                music_module = MOD_POLLEN_RESSURRECTION;
+            }
+            if (!music_playing)
+            {
+                spcSetMusicLoop(1);    /* loop until the player leaves */
+                spcPlay(0);
+                spcSetModuleVolume(100);
+                music_playing = 1;
+            }
+        }
+        else if (game_state == STATE_HUB)
+        {
+            if (music_module != MOD_POCKET_BOTANICA_GARDEN)
+            {
+                spcStop();
+                music_playing = 0;
+                spcLoad(MOD_POCKET_BOTANICA_GARDEN);
+                music_module = MOD_POCKET_BOTANICA_GARDEN;
+            }
+            if (!music_playing)
+            {
+                spcSetMusicLoop(1);
+                spcPlay(0);
+                spcSetModuleVolume(100);
+                music_playing = 1;
+            }
         }
         else if ((game_state == STATE_SLEEP || game_state == STATE_TRANSITION) &&
                  music_playing)

@@ -40,7 +40,7 @@ A running list of open issues, to-dos, and per-build observations.
 | #21 | major | render | open | **Sprite layer can't represent game data (review R-06):** `draw_loc_sprites` caps at 8 sprites vs 12/16/20 slots; `slot_y` has 2 rows vs `GRID_ROWS=5` (rows >=2 stack on row 1); `plant_gfx_offset` ignores species/stage so growth is invisible. Fix together with the sprite-sheet art work (per-row y, paging rule, species/stage tile mapping). |
 | #22 | cosmetic | design | open | **Forest gameplay is a fixed-layout waiting game (review R-18):** no avatar, static tree positions, always `count` dew. Design task: shuffle/respawn positions per visit, chop animation, or a real mini-interaction. |
 | #23 | minor | tooling | **harness vendored 2026-12-11** | **Verification harness lives in /tmp (review R-22):** the headless frontend (`headless.cpp`), build script, `EMULATOR.md`, `decode.py`, and scene scripts now live in `tools/harness/` (durable, checked in); the snes9x core is stock 1.53 so upstream tarball + these two files rebuild it (EMULATOR.md §2). Remaining: wire CI to run build-ROM-then-pixel-check on every PR, and add more scene scripts. |
-| #24 | minor | audio | open | **Forest mini-game needs its own music:** play the original unused title track "pollen resurrection" (`res/music_archive/pocket_botanica_energetic_v1.it`, tag `pollen resurrection (R)`) when the forest mini-game starts, looped, until the player returns to the Windowsill, at which point the existing windowsill music resumes. Notes: today every scene shares one soundbank/`music_playing` flag (`src/main.c` ~L428, title manages its own music); a second song means a multi-song soundbank or a second spc + switch in `forest_enter()`/exit restore. Verify with the headless harness that the swap state machine doesn't stall (audio itself needs the user's ears). |
+| #24 | minor | audio | **fixed 2026-12-11, awaiting user ears** | **Forest mini-game needs its own music:** play the original unused title track "pollen resurrection" (`res/music_archive/pocket_botanica_energetic_v1.it`, tag `pollen resurrection (R)`) when the forest mini-game starts, looped, until the player returns to the Windowsill, at which point the existing windowsill music resumes. Notes: today every scene shares one soundbank/`music_playing` flag (`src/main.c` ~L428, title manages its own music); a second song means a multi-song soundbank or a second spc + switch in `forest_enter()`/exit restore. Verify with the headless harness that the swap state machine doesn't stall (audio itself needs the user's ears). |
 | #15 | minor | tooling | open | **Headless harness script bug (found while debugging #14):** `DUMP=` script lines share frame slots with button events and were zeroing the injected button mask mid-frame, so any press coinciding with a dump never reached the game — misdiagnosed earlier as lag-frame input drops (#12). Fixed in the harness (DUMP-only events no longer clobber the mask). Also: `ALLOW_INVALID_VRAM` env var added to toggle `BlockInvalidVRAMAccess`, and joypad/NMI traces gated behind `REGTRACE`. Headless input scripts must hold buttons ≥4 frames (lag frames still skip ISR pad reads). |
 
 ---
@@ -111,6 +111,17 @@ and plant sprites sitting on the windowsill instead of the table.
   gate margin `--max-delta-mean 0.061`. ROM verified (cobalt word 0x3C62
   in title .pal slot 1, old words gone; headless boot frame shows cobalt
   pots). Awaiting user emulator review.
+
+- **Forest music (#24):** the soundbank now carries two modules -
+  `res/pollen_ressurrection.it` (copy of `res/music_archive/
+  pocket_botanica_energetic_v1.it`, md5 08d0cf97acfa5f12d3cce8b3254ba2a4)
+  as `MOD_POLLEN_RESSURRECTION`. `main.c` music management is state-driven:
+  forest entry spcStops/spcLoads the pollen module and loops it
+  (`spcSetMusicLoop(1)`), hub entry restores `MOD_POCKET_BOTANICA_GARDEN`,
+  sleep/transitions stay silent, and the title path reloads the garden
+  module if pollen was left loaded. Headless forest scene still completes
+  all frames (the spcLoad swap does not stall the state machine); audio
+  itself awaits the user's ears.
 
 - **Palette ground truth (#6):** vibrancy pass reverted (prepare_art.py
   defaults sat/pal-sat/pal-val = 1.0); windowsill regenerated from
