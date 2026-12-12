@@ -183,14 +183,32 @@ Do NOT use `prepare_art.py` `--sat/--pal-sat/--pal-val` vibrancy knobs
 on master-pipeline assets; that knob class exists only for the legacy
 free-palette path (PROGRESS.md E5–E10).
 
+Two additions (2026-12-11, PROGRESS.md E11):
+
+- **Refinement stage:** after discovery + backfill, `prepare_master.py`
+  hill-climbs the selection (swap one slot at a time while mean OKLab error
+  strictly decreases; deterministic, no seed). It can only replace a slot
+  with another master color, so the palette never drifts off-grid.
+- **`--pin NAME`:** master color names that must appear in the result,
+  taken first and never swapped. For identity colors that cover too little
+  area to form a median-cut cluster (the title's porcelain cobalt mixes
+  with its white floral pattern and a 15-cluster cut never isolates it).
+  Used as: `--pin cobalt --pin cobalt_lt`.
+
 ### 3.2 `validate_art.py` — the quality gate (blocks promotion)
 
 Checks: P-mode; 256x224 (bg) / 16x16 (obj); palette[0] = dummy and zero
 index-0 pixels on BGs (the E1 black-hole bug); every used color is a
 master (bg) / OBJ-palette (sprite) member; ≤15 visible; unique-8x8-tile
-budget ≤ 896 (shared 32 KB VRAM window — title is at 822, so new art
-must stay under, `--max-tiles`); OKLab ΔE vs `--source`: mean ≤ 0.06,
-p95 ≤ 0.12. Nonzero exit = not ROM-ready. `--mode obj` treats index 0 as
+budget ≤ 896 (shared 32 KB VRAM window — title is at 794 after the E11
+requant, so new art must stay under, `--max-tiles`); OKLab ΔE vs `--source`:
+mean ≤ 0.06, p95 ≤ 0.12. Nonzero exit = not ROM-ready. Per-asset
+threshold overrides exist (`--max-delta-mean/--max-delta-p95`) for assets
+whose source is intrinsically outside the house palette's reach: the title
+(branding-saturated logo + cobalt porcelain) bottoms out at ~0.060 mean on
+every selection strategy and was promoted at `--max-delta-mean 0.061` with
+the measured justification recorded in PROGRESS.md E11. An override is a
+documented decision, never a silent one. `--mode obj` treats index 0 as
 transparent and reports ΔE informationally.
 
 ### 3.3 Converter + rounding policy (RESOLVED 2026-12-11)

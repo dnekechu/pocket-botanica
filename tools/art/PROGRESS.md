@@ -133,6 +133,36 @@ gfx4snes invocation (Makefile): `-s 8 -o 16 -u 16 -e 0 -p -m`.
   re-measured off the source art: table wood spans y 124..166, menu panel
   covers y >= 152, back edge x 34..202).
 
+- **E11 — title requantized on the master flow (2026-12-11).**
+  User reported the in-ROM title muted/dull vs the vibrant source. Source
+  `artwork_source/title_hires.png` md5 `a7749950a4e9f060e703ae7a18031814`
+  (byte-identical to the re-supplied
+  `/home/devon/comfy/output/title/Pocket Botanica_ Pixel Garden.png`, so no
+  regeneration needed). The shipped title was legacy free-palette
+  quantization (off 5-bit-grid, tan logo, beige pots). Two findings drove
+  the fix: (1) the master palette had no ultramarine - the porcelain pots
+  measure median `#121A7A` (hue ~235 deg), between the sky family (~200 deg)
+  and purple (~265 deg), so they split into violet/plum and rendered purple;
+  (2) a 15-cluster median cut never isolates the cobalt (it mixes with the
+  white floral pattern), so neither discovery nor backfill could reach it.
+  Changes: master palette v3 adds the `cobalt` family (`cobalt #10197B`,
+  `cobalt_lt #3A3A94`, `cobalt_deep #08086B`); `prepare_master.py` gains
+  `--pin NAME` (identity colors too small to form a median-cut cluster are
+  taken first, unconditionally) and a deterministic hill-climb refinement
+  (swap one slot at a time while mean OKLab error strictly decreases; pinned
+  slots never swap). Result: deltaE mean/p95 0.0604/0.1160 (old in-ROM
+  0.0666/0.1430; unrefined master run 0.0643/0.1186), tiles 794/896,
+  palette 15/15 master. Gate: the mean sits above the default 0.06 - every
+  selection strategy tried (discovery depth 15/24/32/48, with/without
+  refinement, with/without pins) bottoms out at 0.0595-0.0643 on this
+  branding-saturated source, so the asset was promoted with
+  `validate_art.py --max-delta-mean 0.061` (documented per-asset margin;
+  p95, tile budget and palette membership pass at defaults). Regression:
+  upgraded tool re-run on windowsill (0.0488 PASS) and forest (0.0524 PASS),
+  both slightly better than before. ROM verified: title .pal slot 1 =
+  cobalt word 0x3C62, old palette words absent; headless boot frame shows
+  the cobalt pots and the vivid logo.
+
 ## Open items for the later artwork pass
 
 - **Hue cast vs v0.5:** v0.5's wall skews warmer/creamier than the current

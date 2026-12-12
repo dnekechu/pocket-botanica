@@ -1,6 +1,6 @@
 {
  "name": "pocket-botanica-master-palette",
- "version": 2,
+ "version": 3,
  "date": "2026-12-11",
  "rules": [
   "Every BG asset palette (15 visible colors) must be selected FROM this list, never free median-cut.",
@@ -8,7 +8,8 @@
   "All entries are 5-bit grid colors (each channel is round(k*255/31)), so SNES CGRAM words reproduce them exactly.",
   "Reserved color #FF00FF (index-0 dummy / sprite background key) is deliberately NOT in this list.",
   "To add a color: snap to the 5-bit grid, keep it saturated, give it a family, bump version.",
-  "v2: added muted/pastel midtones (mint_sage, sage_soft, moss, teal_soft, peach, tan, khaki_lt, dusty_rose, mauve_gray, dusk) so soft-gradient scenes snap faithfully instead of overshooting to saturated neighbors."
+  "v2: added muted/pastel midtones (mint_sage, sage_soft, moss, teal_soft, peach, tan, khaki_lt, dusty_rose, mauve_gray, dusk) so soft-gradient scenes snap faithfully instead of overshooting to saturated neighbors.",
+  "v3: added the cobalt family (cobalt, cobalt_lt, cobalt_deep). Family gap: the sky family is azure/cyan (hue ~200 deg) and purple starts ~265 deg, leaving the porcelain ultramarine (~235 deg, measured from the title's blue-and-white pots, median #121A7A) unrepresented; without it those pixels split into violet/plum neighbors and the pots read purple. Measured on the title source: mean OKLab deltaE 0.0643 -> 0.0595-0.0604 with cobalt available+pinned."
  ],
  "families": [
   "neutral",
@@ -20,7 +21,8 @@
   "warm",
   "red",
   "pink",
-  "purple"
+  "purple",
+  "cobalt"
  ],
  "colors": [
   {
@@ -691,6 +693,36 @@
     107,
     107,
     148
+   ]
+  },
+  {
+   "name": "cobalt",
+   "family": "cobalt",
+   "hex": "#10197B",
+   "rgb": [
+    16,
+    25,
+    123
+   ]
+  },
+  {
+   "name": "cobalt_lt",
+   "family": "cobalt",
+   "hex": "#3A3A94",
+   "rgb": [
+    58,
+    58,
+    148
+   ]
+  },
+  {
+   "name": "cobalt_deep",
+   "family": "cobalt",
+   "hex": "#08086B",
+   "rgb": [
+    8,
+    8,
+    107
    ]
   }
  ]
