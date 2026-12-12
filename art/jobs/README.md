@@ -24,8 +24,30 @@ Naming: `<class>_<slug>.json`, e.g. `bg_shelf.json`, `bg_greenhouse.json`,
 
 | file | asset | status |
 |---|---|---|
-| `bg_forest_clearing.json` | forest clearing background for the forest minigame (open middle clearing, tree line + stumps at the edges; UI keeps top 4 rows / top-right clear) | seed 0, awaiting first run |
-| `spr_forest_tree.json` | two sprites in one session: `forest_tree` (round canopy, thick trunk) and `forest_stump` (cut stump) for the minigame's chop targets | seed 0, awaiting first run |
+| `bg_forest_clearing.json` | forest clearing background for the forest minigame (open middle clearing, tree line + stumps at the edges; UI keeps top 4 rows / top-right clear) | shipped (seed 0 frozen; `res/forest_clearing.*`) |
+| `spr_forest_tree.json` | two sprites in one session: `forest_tree` (round canopy, thick trunk) and `forest_stump` (cut stump) for the minigame's chop targets | shipped (seed 0 frozen; `res/forest_objs.*`) |
+| `spr_plant_stages.json` | 34 sprites in one session: 8 succulent art families x 4 growth stages (leaf cutting / sprout / young / bloom; per-family seeds 20250000+f*100 shared across a family's 4 stages) for ISSUES #26/#27, plus `water_drop` + `water_splash` (seed 20259900) for #29. Plants convert with the default OBJ palette; the two water sprites convert with `--obj-palette tools/art/drop_palette.json` (they carry the sky/water blues the plant palette lacks). | seeds frozen, awaiting first run |
+
+### Art families (spr_plant_stages.json)
+
+The 40 species are compressed into 8 shape families (botanical, not the
+alphabetical encyclopedia sets) so 4 stages cost 32 sprites instead of 120
+(120 cannot fit the 32-sprite VRAM budget). Species -> family:
+
+| family | shape language | species |
+|---|---|---|
+| f0 rosette | symmetrical star rosette of pointed leaves | Aloe, Bird's Nest, Echeveria, Queen Victoria, Rosette, Hens & Chicks |
+| f1 trailing | bead-leaf cascade on trailing stems | Burro's Tail, Ice Plant, String of Hearts, Trailing Donkey |
+| f2 columnar | upright ribbed cactus column / pads | Barrel Cactus, Giant's Spine, Unicorn Plant, Wishbone, Xerosiphobes, Bunny Ear, Devil's Backbone |
+| f3 beaded | stacked paired coin-like leaves | Elephant Bush, Fastian, Lithops, African Milk |
+| f4 fuzzy/spotted | velvety spotted leaves | Panda Plant, Copper Spots, Ghost Plant |
+| f5 flowering | leaf mound + open flower cluster | Blue Star, Crown of Thorns, Kalanchoe, Fairy Wings |
+| f6 banded | sword leaves with zebra banding | Haworthia, Nerve Plant, Ox-Tongue, Snake Plant, Variegated, Zebra Plant |
+| f7 tree/caudex | swollen trunk crowned with leaves | Dragon Tree, Mammoth Pine, Jude Plant, Yucca, Elephant Foot, Ivory Tree |
+
+Stage art direction (user-directed): stage 0 = a single leaf plucked from a
+mature plant rooting its own first roots (leaf cutting), stage 1 = sprout,
+stage 2 = small young plant, stage 3 = blooming larger succulent.
 
 When a run is approved, freeze the winning seed in the file and note the
 source md5 in the promotion commit (ART_WORKFLOW.md §3.4).

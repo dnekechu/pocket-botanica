@@ -1,0 +1,15 @@
+{
+ "note": "Water droplet/splash OBJ palette (ISSUES #29). Same format as obj_palette.json: index 0 is the reserved transparent dummy (#FF00FF, never in this list). All colors are master-palette members (sky/water family + neutrals); used with validate_art.py --mode obj --obj-palette tools/art/drop_palette.json and uploaded as OBJ palette group 1 (CGRAM 144-159) so plant palette group 0 stays untouched.",
+ "colors": [
+  {"name": "ink",        "family": "neutral", "hex": "#191919", "rgb": [25, 25, 25]},
+  {"name": "shade_deep", "family": "neutral", "hex": "#292942", "rgb": [41, 41, 66]},
+  {"name": "grey_mid",   "family": "neutral", "hex": "#525252", "rgb": [82, 82, 82]},
+  {"name": "grey_pale",  "family": "neutral", "hex": "#C5C5AD", "rgb": [197, 197, 173]},
+  {"name": "water_deep", "family": "sky",     "hex": "#103A63", "rgb": [16, 58, 99]},
+  {"name": "water",      "family": "sky",     "hex": "#196394", "rgb": [25, 99, 148]},
+  {"name": "sky_deep",   "family": "sky",     "hex": "#318CC5", "rgb": [49, 140, 197]},
+  {"name": "sky",        "family": "sky",     "hex": "#6BC5EF", "rgb": [107, 197, 239]},
+  {"name": "sky_lt",     "family": "sky",     "hex": "#B5E6F7", "rgb": [181, 230, 247]},
+  {"name": "sky_hi",     "family": "sky",     "hex": "#E6F7FF", "rgb": [230, 247, 255]}
+ ]
+}
