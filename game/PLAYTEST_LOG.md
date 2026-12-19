@@ -57,8 +57,17 @@ appended as bugs are found/fixed. ROM under test at start:
   retains it; title case 0 overwrites with title art. Fallback
   build clean, 256 KB, md5 `4167edb5…`. Gated path proven headless
   with a stand-in asset, then removed. ISSUES #36.
-- **Human step:** run the comfy job (command below), then I will
-  prepare/validate/convert and verify headlessly.
+- **SHIPPED 2026-12-19:** human ran the comfy job (source
+  `artwork_source/sleep_cabin_hires.png`, md5
+  `d97de65ec6ca9f7499000546fcf53389`, seed 20260001).
+  `prepare_master.py` PASS (ΔE 0.0492/0.0779/0.1723, 15 colors);
+  `validate_art.py` PASS (382/896 tiles). Clean rebuild with
+  `HAVE_SLEEP_CABIN` flipped, no warnings, 256 KB, ROM md5
+  `742e55952201d88add5188cf612022d1`; `sleep_cabin.pic` found in
+  ROM at 0x18000. Headless dumps: Goodnight and Day 2 morning both
+  render the cabin (bed left, fireplace + candle right, dusk
+  window) under the text layer. Prepared PNG md5
+  `4acc704dfbe393b96a3b2f8b5818121f`.
 
 ## Pending
 
