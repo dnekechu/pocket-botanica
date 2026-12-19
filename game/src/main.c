@@ -35,6 +35,12 @@
 #include "res/forest_clearing.inc"
 #include "res/forest_objs.inc"
 #include "res/succulent_01.inc"
+#ifdef HAVE_PLANT_SHEET
+#include "res/plant_stages.inc"
+#endif
+#ifdef HAVE_DROPS_SHEET
+#include "res/water_objs.inc"
+#endif
 
 extern char SOUNDBANK__;
 
@@ -58,7 +64,10 @@ extern char SOUNDBANK__;
  * hub art, font, sprites) are always performed with the screen force-blanked
  * because the PPU ignores VRAM writes during active display.
  *
- *   0x0800-0x0A00  sprite tiles (OBJ name base 0; OAM tile number 128)
+ *   0x0000-0x01FF  water droplet/splash OBJ tiles (HAVE_DROPS_SHEET only;
+ *                  2 sprites, 1 KB, OBJ palette group 1)
+ *   0x0800-0x0FFF  plant sprite tiles (OBJ name base 0; OAM tile number 128;
+ *                  the 32-sprite plant sheet is exactly 4 KB here)
  *   0x1000-0x4FFF  title background tiles AND location (hub) background
  *                  tiles, time-shared. The title is shown once at boot and
  *                  never re-entered, and both screens re-upload tiles+map+
@@ -75,6 +84,7 @@ extern char SOUNDBANK__;
  *   0x7800-0x7C00  throwaway text tilemap (NMI writes here; see text_commit)
  ===============================================================================*/
 #define VRAM_SPRITE_TILES  0x0800
+#define VRAM_DROP_TILES    0x0000   /* word addr; OAM tile number 0 */
 #define VRAM_TITLE_TILES   0x1000
 #define VRAM_ART_TILES     0x1000   /* time-shared with the title region (see above) */
 #define VRAM_FONT_TILES    0x5000
@@ -449,7 +459,12 @@ static u8 forest_substate = 0;
 static u8 hub_dirty = 1;
 
 /* Bug 3 fix: sprite gfx uploaded once, not per-plant / per-frame */
-static u8 succ_gfx_loaded = 0;
+static u8 plant_gfx_loaded = 0;
+static u8 drop_gfx_loaded = 0;
+
+/* Hub sprite paging: 8 OAM plant slots per page; locations with >8 slots
+ * page with the D-pad (L/R shoulders still travel). */
+static u8 hub_page = 0;
 
 /*===============================================================================
  * Forward declarations
@@ -459,9 +474,10 @@ static void new_save(void);
 static void hub_exit_to_main(void);
 static void enter_hub(void);
 static void load_location_bg(u8 loc);
-static void succ_gfx_load(void);
+static void plant_gfx_load(void);
+static void drop_gfx_load(void);
 static void text_overlay(void);
-static void draw_loc_sprites(u8 loc);
+static void draw_loc_sprites(u8 loc, u8 page);
 static void travel_loc(s8 dir);
 
 /* Hub mode dispatch (defined below, called from hub_update / hub_main_update) */
@@ -1228,24 +1244,52 @@ static void text_panel(u8 x, u8 y, u8 w, u8 h)
 /* Bug 3 fix: sprite gfx set uploaded once (first use), not per plant.
  * Must be called with the screen force-blanked: the PPU ignores VRAM
  * writes during active display. */
-static void succ_gfx_load(void)
+static void plant_gfx_load(void)
 {
-    if (succ_gfx_loaded) return;
+    if (plant_gfx_loaded) return;
     /* Sprite tiles at VRAM 0x0800 (OAM tile 128), disjoint from the
      * title/art/font tiles and both tilemaps. Sprite palette -> OBJ
      * group 0 (CGRAM 128-143). */
+#ifdef HAVE_PLANT_SHEET
+    oamInitGfxSet(&plant_stages_til,
+                  (&plant_stages_tilend - &plant_stages_til),
+                  &plant_stages_pal,
+                  (&plant_stages_palend - &plant_stages_pal),
+                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+#else
+    /* Fallback until the 32-sprite plant sheet is generated: every plant
+     * renders as succulent_01 (plant_gfx_offset returns SPRITE_TILE_BASE). */
     oamInitGfxSet(&succulent_01_til,
                   (&succulent_01_tilend - &succulent_01_til),
                   &succulent_01_pal,
                   (&succulent_01_palend - &succulent_01_pal),
                   0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
-    succ_gfx_loaded = 1;
+#endif
+    plant_gfx_loaded = 1;
 }
+
+#ifdef HAVE_DROPS_SHEET
+/* Water droplet/splash sheet: 2 sprites (drop, splash) at VRAM word 0x0000
+ * (OAM tile 0), OBJ palette group 1 (CGRAM 144-159) so the plant palette
+ * in group 0 is untouched. */
+static void drop_gfx_load(void)
+{
+    if (drop_gfx_loaded) return;
+    oamInitGfxSet(&water_objs_til,
+                  (&water_objs_tilend - &water_objs_til),
+                  &water_objs_pal,
+                  (&water_objs_palend - &water_objs_pal),
+                  1, VRAM_DROP_TILES, OBJ_SIZE16_L32);
+    drop_gfx_loaded = 1;
+}
+#else
+static void drop_gfx_load(void) { /* no droplet sheet: glyph fallback */ }
+#endif
 
 /* Forest scene sprite set: tree + stump sheet, its own 16-color OBJ palette.
  * Same VRAM slot and palette group as the succulent set (the forest scene
- * shows no potted plants), so leaving the forest must clear succ_gfx_loaded
- * to force a reload of the succulent set + palette on the next hub draw. */
+ * shows no potted plants), so leaving the forest must clear plant_gfx_loaded
+ * to force a reload of the plant set + palette on the next hub draw. */
 static u8 forest_gfx_loaded = 0;
 static void forest_gfx_load(void)
 {
@@ -1258,31 +1302,62 @@ static void forest_gfx_load(void)
     forest_gfx_loaded = 1;
 }
 
-/* SPEC 6: species/stage -> sprite tile offset.
- * Only succulent_01 (16x16) exists so far, so every species/stage maps to
- * tile 0. When per-species growth-stage art is produced, return the stage's
- * gfxoffset from here and load the combined sheet in succ_gfx_load(). */
+/* Species -> art family (ISSUES #26/#27; art/jobs/README.md). 40 species
+ * compress into 8 shape families x 4 growth stages = 32 sprites in one
+ * 128x64 sheet (exactly 4 KB at VRAM 0x0800). Index order must match
+ * species_name[]. Families: 0 rosette, 1 trailing, 2 columnar, 3 beaded,
+ * 4 fuzzy/spotted, 5 flowering, 6 banded, 7 tree/caudex. */
+static const u8 species_family[NUM_SPECIES] = {
+    0, 2, 0, 5, 1, 5, 7, 3, 0, 3, 2, 6, 1, 7, 5, 3, 7, 6, 6, 4,
+    0, 0, 6, 1, 1, 2, 6, 2, 2, 7, 6, 3, 2, 4, 2, 7, 5, 4, 0, 7
+};
+
+/* SPEC 6: species/stage -> sprite tile offset. Sheet index = family*4 +
+ * stage (0 leaf cutting, 1 sprout, 2 young, 3 bloom); gfx4snes packs
+ * sprite k of a 128x64 sheet into 8x8-tile slots 2*(k%8), 2*(k%8)+1 (top
+ * strips) and 16+2*(k%8), 17+2*(k%8) (bottom strips), so the first tile
+ * of sprite k is SPRITE_TILE_BASE + 2*(k%8) + 32*(k/8) (max 238 < 256). */
 static u16 plant_gfx_offset(u8 species, u8 stage)
 {
+    u8 fam;
+    u8 idx;
+
+#ifdef HAVE_PLANT_SHEET
+    if (species >= NUM_SPECIES) species = 0;
+    if (stage > 3) stage = 3;
+    fam = species_family[species];
+    idx = (u8)(fam * 4 + stage);
+    return (u16)(SPRITE_TILE_BASE + 2 * (idx % 8) + 32 * (idx / 8));
+#else
+    /* Fallback: single succulent_01 sprite at sheet offset 0. */
     (void)species;
     (void)stage;
-    /* Sprite tiles live at VRAM 0x0800 (OBJ name base 0), so the OAM
-     * tile number is the byte offset / 16 = SPRITE_TILE_BASE.
-     * Only succulent_01 exists so far -> offset 0 within the sheet. */
     return SPRITE_TILE_BASE;
+#endif
 }
 
-/* Draw up to 8 plant sprites for a location (hub + water animation) */
-static void draw_loc_sprites(u8 loc)
+static void draw_plant_sprite(u16 id, u8 sp, u8 st, u8 row, u8 col, u8 hflip)
+{
+    oamSet(id, (u16)(slot_x[col] - 8), (u16)(slot_y[row] - 16), 3,
+           hflip, 0, plant_gfx_offset(sp, st), 0);
+    oamSetEx(id, OBJ_SMALL, OBJ_SHOW);
+}
+
+/* Draw up to 8 plant sprites for one page of a location (hub + water
+ * animation). Page p shows slots p*8 .. p*8+7; locations with <= 8 slots
+ * have a single page. OAM entries 8+ are left untouched here (water
+ * droplets own them during WATER_ANIM). */
+static void draw_loc_sprites(u8 loc, u8 page)
 {
     u8 offset = get_slot_offset(loc);
     u8 slots = location_slots[loc];
+    u8 first = (u8)(page * 8);
     u8 sprite_idx = 0;
     u8 slot, row, col, sp, st;
 
-    succ_gfx_load();
+    plant_gfx_load();
 
-    for (slot = 0; slot < slots && sprite_idx < 8; slot++)
+    for (slot = first; slot < slots && sprite_idx < 8; slot++)
     {
         sp = save->plants[offset + slot];
         if (sp == 0) continue;
@@ -1293,9 +1368,7 @@ static void draw_loc_sprites(u8 loc)
         if (row >= 2) row = 1;
         if (col >= GRID_COLS) col = GRID_COLS - 1;
 
-        oamSet(sprite_idx * 4, slot_x[col] - 8, slot_y[row] - 16, 3,
-               0, 0, plant_gfx_offset(sp, st), 0);
-        oamSetEx(sprite_idx * 4, OBJ_SMALL, OBJ_SHOW);
+        draw_plant_sprite(sprite_idx * 4, sp, st, row, col, 0);
         sprite_idx++;
     }
 
@@ -1323,6 +1396,7 @@ static void enter_hub(void)
 {
     hub_mode = HUB_MODE_MAIN;
     menu_cursor = MENU_ARRANGE;
+    hub_page = 0;
     hub_dirty = 1;
     reveal_timer = 180;
     reveal_loc = save->current_loc;
@@ -1345,6 +1419,7 @@ static void travel_loc(s8 dir)
     if (loc == save->current_loc) return;
 
     save->current_loc = loc;
+    hub_page = 0;
     hub_dirty = 1;
     reveal_timer = 180;
     reveal_loc = loc;
@@ -1658,6 +1733,23 @@ static void hub_main_update(void)
     if (pads & KEY_L) travel_loc(-1);
     if (pads & KEY_R) travel_loc(+1);
 
+    /* D-pad L/R: page through the location's plant slots (8 per page).
+     * Locations with <= 8 slots have one page and D-pad L/R does nothing. */
+    if (location_slots[cur_loc] > 8)
+    {
+        u8 pages = (u8)((location_slots[cur_loc] + 7) / 8);
+        if (pads & KEY_LEFT)
+        {
+            hub_page = (u8)((hub_page + pages - 1) % pages);
+            text_invalidate();
+        }
+        if (pads & KEY_RIGHT)
+        {
+            hub_page = (u8)((hub_page + 1) % pages);
+            text_invalidate();
+        }
+    }
+
     /* Retained mode: a cursor move or travel changes the display; invalidate
      * so the next frame redraws. (Mode entry returned above; text_screen_sync()
      * covers hub_mode/game_state transitions.) */
@@ -1667,7 +1759,7 @@ static void hub_main_update(void)
      * depend on the current location, so refresh them every frame; only the
      * text layer (the expensive part) is gated. */
     clear_oam();
-    draw_loc_sprites(cur_loc);
+    draw_loc_sprites(cur_loc, hub_page);
 
     if (text_needs_draw())
     {
@@ -1679,11 +1771,15 @@ static void hub_main_update(void)
         text_overlay();
         /* Status line: a 2-row panel (h=2) is just two border rows with no
          * interior, so the two text lines overwrote the top/bottom borders
-         * (box looked cut off). Size it border + 2 text rows + border. */
-        text_panel(1, 0, 18, 4);            /* status line */
+         * (box looked cut off). Size it border + 2 text rows + border.
+         * Width 25 (same as the menu panel) so long location names and
+         * the page indicator ("P1", col 23) stay inside the panel. */
+        text_panel(1, 0, 25, 4);            /* status line */
         text_panel(1, 19, 25, 9);           /* menu + footer */
         consoleDrawText(2, 1, "Day %d   Dew: %d", save->day, save->dew);
         consoleDrawText(2, 2, (char *)location_name[cur_loc]);
+        if (location_slots[cur_loc] > 8)
+            consoleDrawText(23, 2, "P%d", hub_page + 1);
 
         for (i = 0; i < MENU_COUNT; i++)
         {
@@ -1694,7 +1790,10 @@ static void hub_main_update(void)
                 consoleDrawText(4, 20 + i, (char *)menu_text[i]);
             }
         }
-        consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
+        if (location_slots[cur_loc] > 8)
+            consoleDrawText(2, 26, "A: select   D-pad: page");   /* row 27 = panel border */
+        else
+            consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
 
         /* Location reveal banner (SPEC 5) */
         if (reveal_timer > 0)
@@ -1984,7 +2083,9 @@ static void water_enter(void)
  * rows water_render() drew (the ANIM branch below does this), or the first
  * micro step erases at stale rows - on ANIM entry that wrote spaces over the
  * header border and left permanent holes (ISSUES #25). */
+#ifndef HAVE_DROPS_SHEET
 static u8 water_prev_dr[3];
+#endif
 
 static void water_render(void)
 {
@@ -2016,24 +2117,25 @@ static void water_render(void)
     }
     else if (water_sub == WATER_ANIM)
     {
-        /* Plants + simple falling-droplet animation
-         * (no particle sprite art yet - see SPEC 2 visual elements).
-         *
-         * Droplet rows are 4-6: clear of the header panel (rows 0-3) and
-         * the prompt panel (rows 9-13). That matters because the micro
-         * updates in water_anim_step() erase the old droplet cell by
-         * writing tile 0, and micro frames register no panel rects, so
-         * text_commit() has no BOX_FILL to repair them with - any droplet
-         * cell inside a panel would leave a permanent hole in the border
-         * or the header text (ISSUES #25). Outside both panels a tile-0
-         * cell is transparent, i.e. exactly the "droplet left" look. */
-        draw_loc_sprites(loc);
+        /* Plants + per-plant droplet sprites (HAVE_DROPS_SHEET): droplets
+         * fall into the pot on OAM entries 8..15, splash on landing, then
+         * the plant sways (hflip). OAM-only, so the text layer is
+         * untouched during ANIM; water_anim_step() rewrites the entries
+         * every frame. Without the sheet, fall back to the legacy "|"
+         * glyph micro-updates, whose rows stay clear of both panels
+         * (ISSUES #25: micro erasures inside a panel leave permanent
+         * holes, since micro frames register no panel rects). */
+        draw_loc_sprites(loc, 0);
+#ifdef HAVE_DROPS_SHEET
+        drop_gfx_load();
+#else
         for (k = 0; k < 3; k++)
         {
             dr = (u8)(4 + ((water_timer / 4) + k) % 3);
             consoleDrawText(10 + k * 5, dr, "|");
             water_prev_dr[k] = dr;   /* seed tracker to what was drawn */
         }
+#endif
         consoleDrawText(8, 11, "Watering...");
     }
     else /* WATER_RESULT */
@@ -2049,25 +2151,92 @@ static void water_render(void)
  * definition above water_enter) - single source of truth for what the
  * droplets were last drawn at. */
 
+#ifndef HAVE_DROPS_SHEET
 static void water_droplet_cell(u16 *map, u8 row, u8 col, u8 ch)
 {
     map[(u16)row * 32 + (u16)col] = (ch == ' ') ? 0x2000
                                 : (u16)((ch - 0x20) | 0x2000);
 }
+#endif
 
 static void water_anim_step(u8 loc)
 {
+#ifdef HAVE_DROPS_SHEET
+    /* Sprite droplets over page 0 (slots 0..7): OAM entries 0..7 are the
+     * plants, 8..15 their droplets. Per plant, staggered by 3 frames from
+     * ANIM entry: fall 16 frames (slot_y-48 -> slot_y-16, 2 px/frame),
+     * splash 6 frames at the pot, then sway (hflip toggles every 4
+     * frames) for the rest of the animation. Individual oamSet writes
+     * are cheap; only clear_oam()+draw_loc_sprites() (full 128-entry
+     * port writes) blew the frame budget, so plants are redrawn entry by
+     * entry here instead. */
+    u8 offset = get_slot_offset(loc);
+    u8 slots = location_slots[loc];
+    u8 elapsed = (u8)(45 - water_timer);
+    u8 i, row, col, sp, st, ft;
+
+    for (i = 0; i < 8; i++)
+    {
+        if (i >= slots || save->plants[offset + i] == 0)
+        {
+            oamSet((u16)(8 + i) * 4, 255, 255, 0, 0, 0, 0, 0);
+            oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_HIDE);
+            continue;
+        }
+        sp = save->plants[offset + i];
+        st = save->stages[offset + i];
+        row = i / GRID_COLS;
+        col = i % GRID_COLS;
+        if (row >= 2) row = 1;
+        if (col >= GRID_COLS) col = GRID_COLS - 1;
+
+        if (elapsed < (u8)(i * 3))
+        {
+            /* Not started yet: plant normal, droplet hidden. */
+            draw_plant_sprite(i * 4, sp, st, row, col, 0);
+            oamSet((u16)(8 + i) * 4, 255, 255, 0, 0, 0, 0, 0);
+            oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_HIDE);
+        }
+        else
+        {
+            ft = (u8)(elapsed - i * 3);
+            if (ft < 16)
+            {
+                draw_plant_sprite(i * 4, sp, st, row, col, 0);
+                oamSet((u16)(8 + i) * 4, (u16)(slot_x[col] - 8),
+                       (u16)(slot_y[row] - 48 + (s16)ft * 2), 3, 0, 0,
+                       (u16)(VRAM_DROP_TILES / 16), 1);
+                oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_SHOW);
+            }
+            else if (ft < 22)
+            {
+                draw_plant_sprite(i * 4, sp, st, row, col, 0);
+                oamSet((u16)(8 + i) * 4, (u16)(slot_x[col] - 8),
+                       (u16)(slot_y[row] - 16), 3, 0, 0,
+                       (u16)(VRAM_DROP_TILES / 16 + 2), 1);
+                oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_SHOW);
+            }
+            else
+            {
+                oamSet((u16)(8 + i) * 4, 255, 255, 0, 0, 0, 0, 0);
+                oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_HIDE);
+                draw_plant_sprite(i * 4, sp, st, row, col,
+                                  (u8)(((ft - 22) / 4) & 1));
+            }
+        }
+    }
+#else
+    /* Legacy glyph fallback (no droplet sheet yet): micro-update three
+     * "|" cells straight into the WRAM text map. Plants were drawn by
+     * the ANIM-entry full render and OAM persists - do NOT rewrite OAM
+     * here: a full clear_oam()+draw_loc_sprites pass pushed this step
+     * over the frame budget (measured 2.0 f/iter with it, 1.0 without). */
     u16 *map = (u16 *)scr_txt_font_map;
     u8 ph = (u8)(water_timer / 4);
     u8 k, dr, col;
     u8 moved = 0;
-    (void)loc;
 
-    /* Plants were drawn by the ANIM-entry full render (water_render's ANIM
-     * branch) and OAM persists between draws - do NOT rewrite OAM here:
-     * pvsneslib's oamSet/oamSetEx port writes cost ~10k ops per clear_oam+
-     * draw_loc_sprites pass, which alone pushed this step over the frame
-     * budget (measured 2.0 f/iter with it, 1.0 without). */
+    (void)loc;
     for (k = 0; k < 3; k++)
     {
         dr = (u8)(4 + ((ph + k) % 3));
@@ -2081,6 +2250,7 @@ static void water_anim_step(u8 loc)
         }
     }
     if (moved) scr_txt_dirty = 1;
+#endif
 }
 
 static void water_update(void)
@@ -2295,7 +2465,7 @@ static void shop_render(void)
     /* Merchant stand-in: succulent sprite on the left
      * (no merchant NPC art yet - see SPEC 3) */
     clear_oam();
-    succ_gfx_load();
+    plant_gfx_load();
     oamSet(0, 16, 88, 3, 0, 0, plant_gfx_offset(0, 0), 0);
     oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
     for (i = 1; i < 8; i++)
@@ -2461,7 +2631,7 @@ static void enc_render(void)
             consoleDrawText(4, 8, (char *)species_desc[sp]);
             /* Illustration: succulent_01 is the only sprite asset so far
              * (SPEC 6 - per-species art pending) */
-            succ_gfx_load();
+            plant_gfx_load();
             oamSet(0, 120, 128, 3, 0, 0, plant_gfx_offset(0, 0), 0);
             oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
             consoleDrawText(11, 12, "Illustration");
@@ -2637,7 +2807,7 @@ static void forest_update(void)
             if (pads & KEY_B)
             {
                 clear_oam();
-                succ_gfx_loaded = 0;  /* forest OBJ set/palette wins VRAM; hub reloads succulents */
+                plant_gfx_loaded = 0;  /* forest OBJ set/palette wins VRAM; hub reloads succulents */
                 hub_dirty = 1;
                 hub_mode = HUB_MODE_MAIN;
                 game_state = STATE_HUB;
@@ -2706,7 +2876,7 @@ static void forest_update(void)
                             save->dew += forest_tree_count;
                             save->total_dew += forest_tree_count;
                             oamSetGfxOffset((u16)forest_target * 4, FOREST_STUMP_GFX);
-                            succ_gfx_loaded = 0;  /* hub redraw reloads succulents */
+                            plant_gfx_loaded = 0;  /* hub redraw reloads succulents */
                             transition_dew = forest_tree_count;
                             transition_type = TRANS_CLEARCUT;
                             transition_timer = 120;
@@ -2892,7 +3062,7 @@ int main(void)
     video_init();
 
     /* One-time sprite upload (oamInitGfxSet waits for vblank internally) */
-    succ_gfx_load();
+    plant_gfx_load();
 
     clear_oam();
     setScreenOn();                  /* first vblank with NMI, then display */

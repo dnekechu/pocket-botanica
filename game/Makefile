@@ -119,6 +119,52 @@ res/forest_objs.pic: res/forest_objs.png
 	@echo convert sprite ... $(notdir $@)
 	$(GFXCONV) -s 16 -o 16 -u 16 -p -i $<
 
+# Plant + water sheets (ISSUES #26/#27/#29): assembled deterministically
+# from artwork_source/sprites/ by tools/art/build_plant_sheets.py (see
+# art/jobs/spr_plant_stages.json). Until the human runs the comfy job,
+# res/plant_stages.png / res/water_objs.png do not exist and the build
+# falls back to succulent_01 + "|" glyph droplets; the moment the sheet
+# PNGs exist, the HAVE_* flags flip and the new code activates.
+# data.asm #includes both sheet .as files; make them prerequisites of
+# data.obj so the fallback placeholders (or the real gfx4snes output)
+# are generated before assembly.
+data.obj: res/plant_stages_data.as res/water_objs_data.as
+
+PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant_f*_st*.png 2>/dev/null)
+DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)
+
+ifneq ($(wildcard res/plant_stages.png),)
+CFLAGS += -DHAVE_PLANT_SHEET
+src/main.ps: res/plant_stages.inc
+gfx: res/plant_stages.pic
+res/plant_stages.pic res/plant_stages_data.as res/plant_stages.inc: res/plant_stages.png
+	@echo convert plant stages ... $(notdir $@)
+	$(GFXCONV) -s 16 -o 16 -u 16 -p -i $<
+res/plant_stages.png: ../tools/art/build_plant_sheets.py $(PLANT_SHEET_SRC)
+	@echo build plant sheet ...
+	python3 ../tools/art/build_plant_sheets.py plants
+else
+# Placeholder so data.asm links while the sheet is unbuilt; the real
+# rule above takes over as soon as res/plant_stages.png appears.
+res/plant_stages_data.as:
+	@printf '; plant sheet not yet generated (art pending)\n' > $@
+endif
+
+ifneq ($(wildcard res/water_objs.png),)
+CFLAGS += -DHAVE_DROPS_SHEET
+src/main.ps: res/water_objs.inc
+gfx: res/water_objs.pic
+res/water_objs.pic res/water_objs_data.as res/water_objs.inc: res/water_objs.png
+	@echo convert water droplets ... $(notdir $@)
+	$(GFXCONV) -s 16 -o 16 -u 16 -p -i $<
+res/water_objs.png: ../tools/art/build_plant_sheets.py $(DROP_SHEET_SRC)
+	@echo build water sheet ...
+	python3 ../tools/art/build_plant_sheets.py drops
+else
+res/water_objs_data.as:
+	@printf '; water sheet not yet generated (art pending)\n' > $@
+endif
+
 clean: cleanBuildRes cleanRom cleanGfx cleanGfxRes
 
 cleanGfxRes:

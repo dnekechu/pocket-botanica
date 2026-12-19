@@ -17,6 +17,8 @@
 
 .section ".rodata_misc" superfree
 .include "res/succulent_01_data.as"
+.include "res/plant_stages_data.as"
+.include "res/water_objs_data.as"
 .include "res/forest_objs_data.as"
 .ends
 
