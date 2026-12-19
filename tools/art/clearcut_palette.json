@@ -1,0 +1,21 @@
+{
+  "name": "clearcut banner OBJ palette (ISSUES #37): forestry sign + extruded letters",
+  "colors": [
+    {"name": "dummy", "hex": "#FF00FF", "rgb": [255, 0, 255]},
+    {"name": "ink", "hex": "#191919", "rgb": [25, 25, 25]},
+    {"name": "wood_deep", "hex": "#422919", "rgb": [66, 41, 25]},
+    {"name": "wood_dk", "hex": "#634221", "rgb": [99, 66, 33]},
+    {"name": "wood", "hex": "#B5844A", "rgb": [181, 132, 74]},
+    {"name": "wood_lt", "hex": "#D6AD6B", "rgb": [214, 173, 107]},
+    {"name": "gold", "hex": "#F7CE4A", "rgb": [247, 206, 74]},
+    {"name": "gold_dk", "hex": "#CE9C21", "rgb": [206, 156, 33]},
+    {"name": "orange", "hex": "#EF7B29", "rgb": [239, 123, 41]},
+    {"name": "orange_dk", "hex": "#C55219", "rgb": [197, 82, 25]},
+    {"name": "leaf_lt", "hex": "#A5DE5A", "rgb": [165, 222, 90]},
+    {"name": "leaf", "hex": "#73C542", "rgb": [115, 197, 66]},
+    {"name": "leaf_mid", "hex": "#429C3A", "rgb": [66, 156, 58]},
+    {"name": "sage", "hex": "#C5DEA5", "rgb": [197, 222, 165]},
+    {"name": "cream", "hex": "#F7E6BD", "rgb": [247, 230, 189]},
+    {"name": "water", "hex": "#196394", "rgb": [25, 99, 148]}
+  ]
+}

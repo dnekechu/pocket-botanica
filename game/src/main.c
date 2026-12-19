@@ -35,6 +35,7 @@
 #include "res/forest_clearing.inc"
 #include "res/forest_objs.inc"
 #include "res/succulent_01.inc"
+#include "res/clearcut_banner.inc"
 #ifdef HAVE_SLEEP_CABIN
 #include "res/sleep_cabin.inc"
 #endif
@@ -1312,6 +1313,47 @@ static void forest_gfx_load(void)
                   0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
     forest_gfx_loaded = 1;
     plant_gfx_loaded = 0;  /* forest set just replaced the plant set in VRAM */
+}
+
+/* Clear Cut banner (ISSUES #37): 64 16x16 sprites in a 128x128 sheet,
+ * same VRAM slot/palette group as the forest + plant sets, so uploading
+ * it invalidates both loaded flags (the hub reloads its set on exit).
+ * Banner tile t (row-major over the 256x64 banner canvas) is sheet
+ * sprite t, drawn at canvas position (t%16, t/16). */
+static u8 clearcut_gfx_loaded = 0;
+
+static void clearcut_gfx_load(void)
+{
+    if (clearcut_gfx_loaded) return;
+    oamInitGfxSet(&clearcut_banner_til,
+                  (&clearcut_banner_tilend - &clearcut_banner_til),
+                  &clearcut_banner_pal,
+                  (&clearcut_banner_palend - &clearcut_banner_pal),
+                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+    clearcut_gfx_loaded = 1;
+    plant_gfx_loaded = 0;
+    forest_gfx_loaded = 0;
+}
+
+#define CLEARCUT_BANNER_Y 8
+
+static void clearcut_banner_draw(void)
+{
+    u8 t;
+    for (t = 0; t < 64; t++)
+    {
+        oamSet((u16)t * 4, (u16)((t % 16) * 16),
+               (u16)(CLEARCUT_BANNER_Y + (t / 16) * 16), 3, 0, 0,
+               (u16)(SPRITE_TILE_BASE + 2 * (t % 8) + 32 * (t / 8)), 0);
+        oamSetEx((u16)t * 4, OBJ_SMALL, OBJ_SHOW);
+    }
+    /* Hide the remaining OAM entries: clear_oam() only parks the first 8
+     * in the legacy callers' pattern; make the whole table explicit. */
+    for (t = 64; t < 128; t++)
+    {
+        oamSet((u16)t * 4, 255, 255, 0, 0, 0, 0, 0);
+        oamSetEx((u16)t * 4, OBJ_SMALL, OBJ_HIDE);
+    }
 }
 
 /* Species -> art family (ISSUES #26/#27; art/jobs/README.md). 40 species
@@ -2921,7 +2963,7 @@ static void transition_update(void)
 {
     u16 pads = padsDown(0);
 
-    /* Retained mode: the celebration panel is static for the whole
+    /* Retained mode: the celebration banner is static for the whole
      * transition; draw it once on entry (game_state change ->
      * text_screen_sync) and let the timer tick outside the gate. */
     if (transition_type == TRANS_CLEARCUT)
@@ -2929,21 +2971,19 @@ static void transition_update(void)
         if (text_needs_draw())
         {
             text_gen_drawn = text_gen;
-            /* Hide the stumps: OBJ priority 3 renders above the text
-             * layer's low-priority tiles (mode-1 BG1 Zl = D+11 < D+12),
-             * so the panel would otherwise show through the trunks
-             * (ISSUES #34). The forest-clearing background stays. */
+            /* Hide the stumps, then draw the programmatic wood-sign
+             * banner (ISSUES #37) as 64 OBJ sprites over the forest
+             * clearing. OBJ priority 3 renders above the text layer's
+             * low-priority tiles (mode-1 BG1 Zl = D+11 < D+12), so the
+             * stumps must go first (ISSUES #34); the dew count and
+             * prompt stay on the text layer, below the banner. */
             clear_oam();
+            clearcut_gfx_load();
+            clearcut_banner_draw();
             text_overlay();
-            /* Full-screen celebration: the font is fixed 8x8 ASCII, so
-             * "bubble letters" = a full-width panel with letter-spaced
-             * caps. Interior is cols 2..29, rows 7..16. */
-            text_panel(1, 6, 30, 12);
-            consoleDrawText(5, 8, "C L E A R   C U T ! !");
-            consoleDrawText(9, 10, "Y O U   W I N !");
             {
-                /* Center "Earned %d dew!" in the 28-wide interior
-                 * (transition_dew is a single digit: 4-8 trees). */
+                /* Center "Earned %d dew!" (transition_dew is a single
+                 * digit: 4-8 trees) on row 10, below the banner. */
                 char dew_text[24];
                 dew_text[0] = 'E'; dew_text[1] = 'a'; dew_text[2] = 'r';
                 dew_text[3] = 'n'; dew_text[4] = 'e'; dew_text[5] = 'd';
@@ -2951,9 +2991,9 @@ static void transition_update(void)
                 dew_text[7] = (char)('0' + transition_dew);
                 dew_text[8] = ' '; dew_text[9] = 'd'; dew_text[10] = 'e';
                 dew_text[11] = 'w'; dew_text[12] = '!'; dew_text[13] = 0;
-                consoleDrawText((u8)(2 + (28 - 13) / 2), 12, dew_text);
+                consoleDrawText((u8)((32 - 13) / 2), 10, dew_text);
             }
-            consoleDrawText(9, 14, "A: back to hub");
+            consoleDrawText(9, 13, "A: back to hub");
         }
     }
 

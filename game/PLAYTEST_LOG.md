@@ -69,6 +69,13 @@ appended as bugs are found/fixed. ROM under test at start:
   window) under the text layer. Prepared PNG md5
   `4acc704dfbe393b96a3b2f8b5818121f`.
 
+### #37 — Clear Cut banner (user-directed, 2026-12-19)
+
+Programmatic wood-sign banner (not diffusion) over the forest
+clearing: extruded gold/orange letters, ink outline, leaf/sparkle/dew
+accents, 64 OBJ sprites. Headless-verified via `forest_twice.script`.
+ROM md5 `1035e0dd…`. ISSUES #37.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.

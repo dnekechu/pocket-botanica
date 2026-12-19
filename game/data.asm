@@ -20,6 +20,7 @@
 .include "res/plant_stages_data.as"
 .include "res/water_objs_data.as"
 .include "res/forest_objs_data.as"
+.include "res/clearcut_banner_data.as"
 .ends
 
 .section ".rodata_forest" superfree
