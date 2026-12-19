@@ -1,0 +1,105 @@
+# Forest minigame twice (ISSUES #34): first visit chops a tree, flees to
+# the hub, re-enters (menu cursor stays on Forest) - second visit must
+# show trees/stumps, never the plant sheet. Then chops everything
+# (24 A presses cover 8 trees x 3 health) dumping after every press:
+# the Clear Cut celebration appears as the first ALL_HIDDEN OAM dump
+# (transition_update hides sprites under the panel), then A presses
+# re-enter the forest.
+120 A
+124
+180 A
+184
+240 DOWN
+244
+280 DOWN
+284
+320 DOWN
+324
+360 DOWN
+364
+400 A
+404
+440 A
+448
+480 A
+488
+520 A
+528
+560 DUMP=/tmp/opencode/dump_forest_twice_1st.raw
+600 B
+604
+700 A
+704
+760 DUMP=/tmp/opencode/dump_forest_twice_2nd.raw
+800 A
+808
+816 DUMP=/tmp/opencode/dump_forest_twice_0.raw
+832 A
+840
+848 DUMP=/tmp/opencode/dump_forest_twice_1.raw
+864 A
+872
+880 DUMP=/tmp/opencode/dump_forest_twice_2.raw
+896 A
+904
+912 DUMP=/tmp/opencode/dump_forest_twice_3.raw
+928 A
+936
+944 DUMP=/tmp/opencode/dump_forest_twice_4.raw
+960 A
+968
+976 DUMP=/tmp/opencode/dump_forest_twice_5.raw
+992 A
+1000
+1008 DUMP=/tmp/opencode/dump_forest_twice_6.raw
+1024 A
+1032
+1040 DUMP=/tmp/opencode/dump_forest_twice_7.raw
+1056 A
+1064
+1072 DUMP=/tmp/opencode/dump_forest_twice_8.raw
+1088 A
+1096
+1104 DUMP=/tmp/opencode/dump_forest_twice_9.raw
+1120 A
+1128
+1136 DUMP=/tmp/opencode/dump_forest_twice_10.raw
+1152 A
+1160
+1168 DUMP=/tmp/opencode/dump_forest_twice_11.raw
+1184 A
+1192
+1200 DUMP=/tmp/opencode/dump_forest_twice_12.raw
+1216 A
+1224
+1232 DUMP=/tmp/opencode/dump_forest_twice_13.raw
+1248 A
+1256
+1264 DUMP=/tmp/opencode/dump_forest_twice_14.raw
+1280 A
+1288
+1296 DUMP=/tmp/opencode/dump_forest_twice_15.raw
+1312 A
+1320
+1328 DUMP=/tmp/opencode/dump_forest_twice_16.raw
+1344 A
+1352
+1360 DUMP=/tmp/opencode/dump_forest_twice_17.raw
+1376 A
+1384
+1392 DUMP=/tmp/opencode/dump_forest_twice_18.raw
+1408 A
+1416
+1424 DUMP=/tmp/opencode/dump_forest_twice_19.raw
+1440 A
+1448
+1456 DUMP=/tmp/opencode/dump_forest_twice_20.raw
+1472 A
+1480
+1488 DUMP=/tmp/opencode/dump_forest_twice_21.raw
+1504 A
+1512
+1520 DUMP=/tmp/opencode/dump_forest_twice_22.raw
+1536 A
+1544
+1552 DUMP=/tmp/opencode/dump_forest_twice_23.raw

@@ -1241,6 +1241,14 @@ static void text_panel(u8 x, u8 y, u8 w, u8 h)
     }
 }
 
+/* Forest OBJ set shares VRAM_SPRITE_TILES + OBJ palette group 0 with the
+ * plant set (defined below, before forest_gfx_load). Uploading either set
+ * must invalidate the other's loaded flag, or a re-entry renders the
+ * previous scene's sprites (ISSUES #34: second forest visit showed
+ * succulents because forest_gfx_loaded stayed set after the hub had
+ * uploaded the plant sheet). */
+static u8 forest_gfx_loaded = 0;
+
 /* Bug 3 fix: sprite gfx set uploaded once (first use), not per plant.
  * Must be called with the screen force-blanked: the PPU ignores VRAM
  * writes during active display. */
@@ -1266,6 +1274,7 @@ static void plant_gfx_load(void)
                   0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
 #endif
     plant_gfx_loaded = 1;
+    forest_gfx_loaded = 0;  /* plant set just replaced the forest set in VRAM */
 }
 
 #ifdef HAVE_DROPS_SHEET
@@ -1287,10 +1296,9 @@ static void drop_gfx_load(void) { /* no droplet sheet: glyph fallback */ }
 #endif
 
 /* Forest scene sprite set: tree + stump sheet, its own 16-color OBJ palette.
- * Same VRAM slot and palette group as the succulent set (the forest scene
- * shows no potted plants), so leaving the forest must clear plant_gfx_loaded
- * to force a reload of the plant set + palette on the next hub draw. */
-static u8 forest_gfx_loaded = 0;
+ * Same VRAM slot and palette group as the plant set (see the flag above):
+ * uploading the forest set invalidates plant_gfx_loaded so the hub
+ * reloads the plant set + palette on the next draw. */
 static void forest_gfx_load(void)
 {
     if (forest_gfx_loaded) return;
@@ -1300,6 +1308,7 @@ static void forest_gfx_load(void)
                   (&forest_objs_palend - &forest_objs_pal),
                   0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
     forest_gfx_loaded = 1;
+    plant_gfx_loaded = 0;  /* forest set just replaced the plant set in VRAM */
 }
 
 /* Species -> art family (ISSUES #26/#27; art/jobs/README.md). 40 species
@@ -2907,24 +2916,50 @@ static void forest_update(void)
 
 static void transition_update(void)
 {
-    /* Retained mode: the reward panel is static for the whole transition;
-     * draw it once on entry (game_state change -> text_screen_sync) and let
-     * the timer tick outside the gate. */
+    u16 pads = padsDown(0);
+
+    /* Retained mode: the celebration panel is static for the whole
+     * transition; draw it once on entry (game_state change ->
+     * text_screen_sync) and let the timer tick outside the gate. */
     if (transition_type == TRANS_CLEARCUT)
     {
         if (text_needs_draw())
         {
             text_gen_drawn = text_gen;
-            /* Keep the forest-clearing background; show the reward screen */
+            /* Hide the stumps: OBJ priority 3 renders above the text
+             * layer's low-priority tiles (mode-1 BG1 Zl = D+11 < D+12),
+             * so the panel would otherwise show through the trunks
+             * (ISSUES #34). The forest-clearing background stays. */
+            clear_oam();
             text_overlay();
-            text_panel(3, 9, 20, 7);
-            consoleDrawText(6, 10, "CLEAR CUT!!");
-            consoleDrawText(4, 12, "Earned %d dew!", transition_dew);
-            consoleDrawText(6, 14, "...");
+            /* Full-screen celebration: the font is fixed 8x8 ASCII, so
+             * "bubble letters" = a full-width panel with letter-spaced
+             * caps. Interior is cols 2..29, rows 7..16. */
+            text_panel(1, 6, 30, 12);
+            consoleDrawText(5, 8, "C L E A R   C U T ! !");
+            consoleDrawText(9, 10, "Y O U   W I N !");
+            {
+                /* Center "Earned %d dew!" in the 28-wide interior
+                 * (transition_dew is a single digit: 4-8 trees). */
+                char dew_text[24];
+                dew_text[0] = 'E'; dew_text[1] = 'a'; dew_text[2] = 'r';
+                dew_text[3] = 'n'; dew_text[4] = 'e'; dew_text[5] = 'd';
+                dew_text[6] = ' ';
+                dew_text[7] = (char)('0' + transition_dew);
+                dew_text[8] = ' '; dew_text[9] = 'd'; dew_text[10] = 'e';
+                dew_text[11] = 'w'; dew_text[12] = '!'; dew_text[13] = 0;
+                consoleDrawText((u8)(2 + (28 - 13) / 2), 12, dew_text);
+            }
+            consoleDrawText(9, 14, "A: back to hub");
         }
     }
 
-    transition_timer--;
+    if (pads & (KEY_A | KEY_B))
+        transition_timer = 0;   /* skip the wait; A/B are edge-triggered,
+                                 * so the chop press that entered the
+                                 * transition does not count */
+    else
+        transition_timer--;
     if (transition_timer <= 0)
     {
         if (transition_dest == STATE_HUB)
