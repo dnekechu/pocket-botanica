@@ -1,0 +1,11 @@
+# Arrange panel geometry (ISSUES: user report 2026-12-19 - panels
+# overlapped, text on borders, strings past the right border).
+# Boot -> new game -> hub -> Arrange (cursor starts on Arrange; A enters).
+120 A
+124
+180 A
+184
+280 A
+284
+320 DUMP=/tmp/opencode/dump_arrange_idle.raw
+360 DUMP=/tmp/opencode/dump_arrange_idle2.raw

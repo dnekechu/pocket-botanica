@@ -1861,14 +1861,20 @@ static void arrange_render(void)
 
     clear_oam();
     text_overlay();
-    text_panel(1, 0, 22, 4);            /* header: border + 2 rows + border */
-    text_panel(2, 2, 27, 7);            /* slot grid */
-    text_panel(1, 9, 29, 8);            /* info / substate / seed list */
-    text_panel(1, 25, 28, 3);           /* footer */
-    consoleDrawText(2, 1, "Arrange - %s", location_name[loc]);
+    /* Panels must not overlap and text must stay inside the interior
+     * (x+1..x+w-2, y+1..y+h-2): header rows 0-3 (interior 1-2), grid
+     * rows 4-11 (interior 5-10), info rows 13-22 (interior 14-21),
+     * footer rows 25-27 (interior 26). The old layout overlapped the
+     * header/grid panels, drew info text on the info panel's top border,
+     * and let header/stage strings run past the right border. */
+    text_panel(1, 0, 30, 4);            /* header: border + 2 rows + border */
+    text_panel(1, 4, 30, 8);            /* slot grid */
+    text_panel(1, 13, 30, 10);          /* info / substate / seed list */
+    text_panel(1, 25, 30, 3);           /* footer */
+    consoleDrawText(2, 1, "Arrange: %s", location_name[loc]);
     consoleDrawText(2, 2, "Dew: %d   Day %d", save->dew, save->day);
 
-    /* Slot grid: 4 cols x 5 rows, 6-char cells (rows 3..7) */
+    /* Slot grid: 4 cols x 5 rows, 6-char cells (rows 5..9) */
     for (cell = 0; cell < GRID_ROWS * GRID_COLS; cell++)
     {
         if (cell >= slots) break;
@@ -1882,13 +1888,13 @@ static void arrange_render(void)
             st = save->stages[offset + cell];
             species_code(sp, code);
             if (cell == arrange_cur && arrange_sub != ARRANGE_PLANT)
-                consoleDrawText(4 + c * 6, 3 + r, "[%s%d]", code, st);
+                consoleDrawText(4 + c * 6, 5 + r, "[%s%d]", code, st);
             else
-                consoleDrawText(4 + c * 6, 3 + r, " %s%d ", code, st);
+                consoleDrawText(4 + c * 6, 5 + r, " %s%d ", code, st);
         }
         else if (cell == arrange_cur && arrange_sub != ARRANGE_PLANT)
         {
-            consoleDrawText(4 + c * 6, 3 + r, "[    ]");
+            consoleDrawText(4 + c * 6, 5 + r, "[    ]");
         }
     }
 
@@ -1897,25 +1903,25 @@ static void arrange_render(void)
     if (sp != 0)
     {
         st = save->stages[offset + arrange_cur];
-        consoleDrawText(2, 9, "Slot %d: %s", arrange_cur, species_name[sp]);
-        consoleDrawText(2, 10, "Stage: %s  Adj: +%d dew/day",
+        consoleDrawText(2, 14, "Slot %d: %s", arrange_cur, species_name[sp]);
+        consoleDrawText(2, 15, "Stage: %s  Adj: +%d/day",
                         stage_text[st], slot_adj_count(loc, arrange_cur));
     }
     else
     {
-        consoleDrawText(2, 9, "Slot %d: empty", arrange_cur);
+        consoleDrawText(2, 14, "Slot %d: empty", arrange_cur);
     }
 
     /* Substate panels */
     if (arrange_sub == ARRANGE_SELECT)
     {
-        consoleDrawText(2, 12, "Moving slot %d ...", arrange_src);
-        consoleDrawText(2, 13, "A: pick target   B: cancel");
+        consoleDrawText(2, 17, "Moving slot %d ...", arrange_src);
+        consoleDrawText(2, 18, "A: pick target   B: cancel");
     }
     else if (arrange_sub == ARRANGE_PLACE)
     {
-        consoleDrawText(2, 12, "Swap slots %d and %d?", arrange_src, arrange_cur);
-        consoleDrawText(2, 13, "A: confirm   B: cancel");
+        consoleDrawText(2, 17, "Swap slots %d and %d?", arrange_src, arrange_cur);
+        consoleDrawText(2, 18, "A: confirm   B: cancel");
     }
     else if (arrange_sub == ARRANGE_PLANT)
     {
@@ -1923,11 +1929,11 @@ static void arrange_render(void)
         u8 idx;
         u8 ss;
 
-        consoleDrawText(2, 12, "Plant seeds:");
+        consoleDrawText(2, 17, "Plant seeds:");
         nseeds = seed_count_in_stock();
         if (nseeds == 0)
         {
-            consoleDrawText(2, 13, "No seeds! Visit the Shop.");
+            consoleDrawText(2, 18, "No seeds! Visit the Shop.");
         }
         else
         {
@@ -1938,9 +1944,9 @@ static void arrange_render(void)
                 ss = nth_seed_in_stock(idx);
                 species_code(ss, code);
                 if (k == 0)
-                    consoleDrawText(2, 13 + k, "> %s x%d", code, save->seed_stock[ss]);
+                    consoleDrawText(2, 18 + k, "> %s x%d", code, save->seed_stock[ss]);
                 else
-                    consoleDrawText(4, 13 + k, "  %s x%d", code, save->seed_stock[ss]);
+                    consoleDrawText(4, 18 + k, "  %s x%d", code, save->seed_stock[ss]);
             }
         }
     }
@@ -2096,7 +2102,7 @@ static void water_render(void)
 
     clear_oam();
     text_overlay();
-    text_panel(1, 0, 23, 4);            /* header: border + 2 rows + border */
+    text_panel(1, 0, 30, 4);            /* header: border + 2 rows + border */
     text_panel(3, 9, 26, 5);            /* prompt / result */
     consoleDrawText(2, 1, "Water - %s", location_name[loc]);
     consoleDrawText(2, 2, "Dew: %d   Day %d", save->dew, save->day);
