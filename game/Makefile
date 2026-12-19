@@ -138,7 +138,7 @@ res/clearcut_banner.png: ../tools/art/build_clearcut_banner.py ../tools/art/clea
 # data.asm #includes both sheet .as files; make them prerequisites of
 # data.obj so the fallback placeholders (or the real gfx4snes output)
 # are generated before assembly.
-data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as
+data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as
 
 PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant_f*_st*.png 2>/dev/null)
 DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)

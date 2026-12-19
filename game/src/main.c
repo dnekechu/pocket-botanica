@@ -69,7 +69,10 @@ extern char SOUNDBANK__;
  * because the PPU ignores VRAM writes during active display.
  *
  *   0x0000-0x01FF  water droplet/splash OBJ tiles (HAVE_DROPS_SHEET only;
- *                  2 sprites, 1 KB, OBJ palette group 1)
+ *                  2 sprites, 1 KB, OBJ palette group 1). The Clear Cut
+ *                  banner (256 tiles, 0x0000-0x0FFF, transition only)
+ *                  shares this base; uploading it invalidates the drop
+ *                  set (see clearcut_gfx_load).
  *   0x0800-0x0FFF  plant sprite tiles (OBJ name base 0; OAM tile number 128;
  *                  the 32-sprite plant sheet is exactly 4 KB here)
  *   0x1000-0x4FFF  title background tiles AND location (hub) background
@@ -1315,24 +1318,38 @@ static void forest_gfx_load(void)
     plant_gfx_loaded = 0;  /* forest set just replaced the plant set in VRAM */
 }
 
-/* Clear Cut banner (ISSUES #37): 64 16x16 sprites in a 128x128 sheet,
- * same VRAM slot/palette group as the forest + plant sets, so uploading
- * it invalidates both loaded flags (the hub reloads its set on exit).
- * Banner tile t (row-major over the 256x64 banner canvas) is sheet
- * sprite t, drawn at canvas position (t%16, t/16). */
+/* Clear Cut banner (ISSUES #37): 64 16x16 sprites in a 128x128 sheet
+ * (256 tiles = 0x1000 VRAM words). It must live at word 0x0000: at
+ * VRAM_SPRITE_TILES (0x0800) it would span 0x0800-0x1800 and clobber
+ * the first 128 BG2 art tiles (forest canopy/edge tiles - the garbled
+ * top/bottom strips, #37 follow-up). 0x0000-0x1000 ends exactly at the
+ * art region, and only shares the drop sheet's first 8 tiles, which
+ * drop_gfx_loaded invalidation reloads. OBJ palette group 0, like the
+ * forest + plant sets. Banner tile t (row-major over the 256x64 banner
+ * canvas) is sheet sprite t, drawn at canvas position (t%16, t/16),
+ * with gfxoffset 2*(t%8) + 32*(t/8) (OAM tile base 0). */
 static u8 clearcut_gfx_loaded = 0;
 
 static void clearcut_gfx_load(void)
 {
     if (clearcut_gfx_loaded) return;
-    oamInitGfxSet(&clearcut_banner_til,
-                  (&clearcut_banner_tilend - &clearcut_banner_til),
+    /* Upload in two 4 KB halves (the plant sheet's size): a single
+     * 8 KB channel-7 DMA starting right after the vblank NMI left the
+     * last ~2.3 KB of VRAM garbled (tiles 183-255) in headless dumps
+     * (ISSUES #37 follow-up). The second call re-uploads the palette
+     * (harmless) and re-waits for vblank. */
+    oamInitGfxSet(&clearcut_banner_til, 4096,
                   &clearcut_banner_pal,
                   (&clearcut_banner_palend - &clearcut_banner_pal),
-                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+                  0, VRAM_DROP_TILES, OBJ_SIZE16_L32);
+    oamInitGfxSet(&clearcut_banner_til + 4096, 4096,
+                  &clearcut_banner_pal,
+                  (&clearcut_banner_palend - &clearcut_banner_pal),
+                  0, (u16)(VRAM_DROP_TILES + 0x800), OBJ_SIZE16_L32);
     clearcut_gfx_loaded = 1;
     plant_gfx_loaded = 0;
     forest_gfx_loaded = 0;
+    drop_gfx_loaded = 0;
 }
 
 #define CLEARCUT_BANNER_Y 8
@@ -1344,7 +1361,7 @@ static void clearcut_banner_draw(void)
     {
         oamSet((u16)t * 4, (u16)((t % 16) * 16),
                (u16)(CLEARCUT_BANNER_Y + (t / 16) * 16), 3, 0, 0,
-               (u16)(SPRITE_TILE_BASE + 2 * (t % 8) + 32 * (t / 8)), 0);
+               (u16)(2 * (t % 8) + 32 * (t / 8)), 0);
         oamSetEx((u16)t * 4, OBJ_SMALL, OBJ_SHOW);
     }
     /* Hide the remaining OAM entries: clear_oam() only parks the first 8
@@ -2981,6 +2998,10 @@ static void transition_update(void)
             clearcut_gfx_load();
             clearcut_banner_draw();
             text_overlay();
+            /* Box the dew line + prompt (rows 9-14, interior 10-13):
+             * bare consoleDrawText left them white-on-blue (#37
+             * follow-up). Banner ends at y=71 (row 8), so no overlap. */
+            text_panel(1, 9, 30, 6);
             {
                 /* Center "Earned %d dew!" (transition_dew is a single
                  * digit: 4-8 trees) on row 10, below the banner. */

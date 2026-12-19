@@ -76,6 +76,15 @@ clearing: extruded gold/orange letters, ink outline, leaf/sparkle/dew
 accents, 64 OBJ sprites. Headless-verified via `forest_twice.script`.
 ROM md5 `1035e0dd…`. ISSUES #37.
 
+**Follow-up (user emulator screenshot, 2026-12-19):** top/bottom
+strips garbled + bare white-on-blue dew/prompt lines. Root causes:
+banner at VRAM 0x0800 clobbered BG2 art tiles 0x1000-0x1800 (canopy/
+edge art) and a single 8 KB DMA garbled tiles 183-255. Fixed: banner
+moved to word 0x0000 (invalidates drop sheet), upload split into two
+4 KB halves, dew/prompt boxed with `text_panel(1,9,30,6)`. Headless
+dump 14: 0 bad tiles, art byte-identical to forest-only dump.
+ROM md5 `ff6b54bc…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
