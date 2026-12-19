@@ -25,3 +25,7 @@
 .section ".rodata_forest" superfree
 .include "res/forest_clearing_data.as"
 .ends
+
+.section ".rodata_sleep" superfree
+.include "res/sleep_cabin_data.as"
+.ends

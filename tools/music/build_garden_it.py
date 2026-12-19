@@ -106,25 +106,40 @@ def release(channel):
 def build_patterns():
     patterns = []
     for phrase_index, phrase in enumerate(PHRASES):
-        rows = [[] for _ in range(8 * ROWS_PER_BAR)]
+        # One event per (row, channel): smconv appends every event in a
+        # row to the SPC row buffer, but the SPC reader consumes at most
+        # one event per channel per row, so a release colliding with the
+        # next note on the same row desyncs the whole pattern (garbage
+        # flags/commands, sequencer freeze - ISSUES #35). A note
+        # retriggers the channel anyway, so notes win over releases.
+        events = {}
+        def put(row, ev):
+            key = (row, ev[0] - 0x81)
+            if key not in events or ev[1] != 0x01:  # note beats release
+                events[key] = ev
         for bar, melody in enumerate(phrase):
             start = bar * ROWS_PER_BAR
             bass, *chord = CHORDS[phrase_index * 8 + bar]
             for row, name, duration, volume in melody:
                 assert 0 <= row < row + duration < ROWS_PER_BAR
-                rows[start + row].append(note(0, name, FLUTE, volume))
-                rows[start + row + duration].append(release(0))
+                put(start + row, note(0, name, FLUTE, volume))
+                put(start + row + duration, release(0))
             for channel, name in enumerate(chord, 1):
-                rows[start].append(note(channel, name, PAD, 14))
-            rows[start].append(note(4, bass, PAD, 21))
+                put(start, note(channel, name, PAD, 14))
+            put(start, note(4, bass, PAD, 21))
             # A soft offbeat answer rather than a constant arpeggio.
             if bar != 7 or phrase_index != 3:
-                rows[start + 6].append(note(5, chord[1], PLUCK, 19))
-                rows[start + 10].append(release(5))
+                put(start + 6, note(5, chord[1], PLUCK, 19))
+                put(start + 10, release(5))
             else:
                 for channel in range(1, 5):
-                    rows[start + 12].append(release(channel))
-        data = b"".join(b"".join(row) + b"\0" for row in rows)
+                    put(start + 12, release(channel))
+        rows = []
+        for r in range(8 * ROWS_PER_BAR):
+            row = b"".join(events[k] for k in sorted(events)
+                           if k[0] == r)
+            rows.append(row + b"\0")
+        data = b"".join(rows)
         patterns.append(struct.pack("<HH4x", len(data), len(rows)) + data)
     return patterns
 

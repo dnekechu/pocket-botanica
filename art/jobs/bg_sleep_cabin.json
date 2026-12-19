@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "cozy log cabin bedroom interior at night for a sleepy gardening game, warm horizontal log walls in wood and wood_dk browns, a comfy little bed with a cream blanket and soft lavender pillow tucked in the left corner, a roaring stone fireplace with gold and orange flames and glowing embers on the right side, one small lit candle on a wooden side table with a warm gold glow, a tiny potted plant on a windowsill, soft warm candlelight pools, deep blue dusk sky visible through a small window, cozy hand-painted 16-bit game background, flat color shapes, simple readable silhouette, calm and inviting, wood browns, cream blanket, gold and orange firelight, soft lavender shadows, deep dusk blue, keep the middle band of the screen mostly clear and dark so text can sit over it, nothing important in the top 4 rows, 4:3 framing, no text, no people, no characters",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, watermark, logo, people, character, cropped, letterbox, vignette, scary, horror, monster",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 20260001,
+    "prefix": "pb/bg_sleep_cabin",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/sleep_cabin_hires.png",
+    "timeout": 1800
+  }
+]

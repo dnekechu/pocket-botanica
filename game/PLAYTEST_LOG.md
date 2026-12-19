@@ -1,0 +1,67 @@
+# Pocket Botanica — Autopilot Playtest Log
+
+Free-form headless playtesting session started 2026-12-19 (user-directed
+autopilot; user will interrupt when ready to test again). Entries are
+appended as bugs are found/fixed. ROM under test at start:
+`3c6b20adcdede0064ca4b54d6da113f3` (clean build, pushed `1a1e83c`).
+
+## User-reported seeds
+
+1. Music stops looping at some point.
+2. Day 2: forest minigame wouldn't start.
+3. "Goodnight" screen is black background + text only; wants diffusion
+   art: comfy bed in corner of log cabin, roaring fireplace, candlelight.
+
+## Findings & fixes
+
+### #35 — Hub music stops looping (~23s) — FIXED (headless-verified)
+
+- Hub capture: steady RMS ~0.04 until ~23s, then flat stuck drone
+  (RMS 0.0182, identical every second). DSP voice dumps at 40s/50s
+  byte-identical → SPC sequencer stalled, not looping. Musiclab
+  stalled identically → module data, not game code.
+- Root cause: `tools/music/build_garden_it.py` put a note *release*
+  and the next note on the same row/channel. smconv appends both
+  events to the SPC row buffer, but `Module_ReadPattern` consumes at
+  most one event per channel per row → stream desyncs into garbage
+  flags/commands → sequencer freeze.
+- Fix: generator now emits one event per (row, channel); notes win
+  over releases. All 4 patterns decode consumed == spacing, zero
+  commands. 90s capture steady (RMS ~0.035-0.038); final ROM re-checked
+  at 23s/28s: RMS 0.0357/0.0359. Garden `.it` regenerated
+  (md5 `8c2908f3…`); musiclab shares the file. ISSUES #35.
+
+### #2 — Day-2 forest wouldn't start — NO BUG REPRODUCED headlessly
+
+- Day-1 → sleep → wake → title → slot → Continue → hub Day 2 →
+  forest scripted run: forest starts cleanly (7 trees, OAM tile 128).
+  Sloppy-input variants (held A through wake/title, 4-frame holds)
+  also reach the forest. `forest_enter` has no day/lock gate;
+  `load_game` falls back to `new_save()` safely on bad magic.
+- Likely device-side: a dropped/timed-out press on the wake → title
+  → slot → Continue chain (4-frame holds lose ~2/3 of presses in the
+  harness; `pad_keysdown` is edge-computed in the NMI ISR, so a tap
+  landing on a lag frame is lost). No state bug found; no code
+  change. Left open for user device re-test; if it recurs, latch
+  pad edges in the ISR unconditionally (cf. #12 note).
+
+### #36 — Goodnight cabin art — CODE DONE, art pending (human comfy run)
+
+- Job written: `art/jobs/bg_sleep_cabin.json` (1152×864, seed
+  20260001, `pb/bg_sleep_cabin`, out
+  `artwork_source/sleep_cabin_hires.png`).
+- `HAVE_SLEEP_CABIN` gated wiring (Makefile wildcard, own
+  `.rodata_sleep` bank, placeholder `.as` stub + gitignore entry):
+  `sleep_update` case 0 loads the cabin on BG2 under the
+  "Goodnight..." text instead of `clear_bg()`; morning screen
+  retains it; title case 0 overwrites with title art. Fallback
+  build clean, 256 KB, md5 `4167edb5…`. Gated path proven headless
+  with a stand-in asset, then removed. ISSUES #36.
+- **Human step:** run the comfy job (command below), then I will
+  prepare/validate/convert and verify headlessly.
+
+## Pending
+
+- #36 art generation (human) → prepare/validate/gfx4snes/dump.
+- #30 device review (pan fix, headless-verified only).
+- #28 three new locations (after playtesting/art review).

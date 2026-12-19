@@ -128,7 +128,7 @@ res/forest_objs.pic: res/forest_objs.png
 # data.asm #includes both sheet .as files; make them prerequisites of
 # data.obj so the fallback placeholders (or the real gfx4snes output)
 # are generated before assembly.
-data.obj: res/plant_stages_data.as res/water_objs_data.as
+data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as
 
 PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant_f*_st*.png 2>/dev/null)
 DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)
@@ -163,6 +163,23 @@ res/water_objs.png: ../tools/art/build_plant_sheets.py $(DROP_SHEET_SRC)
 else
 res/water_objs_data.as:
 	@printf '; water sheet not yet generated (art pending)\n' > $@
+endif
+
+# Sleep-cabin scene (art/jobs/bg_sleep_cabin.json, seed 20260001):
+# same BG rules as the other master-palette scenes. Until the human runs
+# the comfy job and res/sleep_cabin.png is prepared, the build falls back
+# to the black-background Goodnight screen; the HAVE_SLEEP_CABIN flag
+# flips automatically the moment the prepared PNG exists.
+ifneq ($(wildcard res/sleep_cabin.png),)
+CFLAGS += -DHAVE_SLEEP_CABIN
+src/main.ps: res/sleep_cabin.inc
+gfx: res/sleep_cabin.pic
+res/sleep_cabin.pic res/sleep_cabin_data.as res/sleep_cabin.inc: res/sleep_cabin.png
+	@echo convert background ... $(notdir $@)
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 0 -p -m -i $<
+else
+res/sleep_cabin_data.as:
+	@printf '; sleep cabin art not yet generated (art pending)\n' > $@
 endif
 
 clean: cleanBuildRes cleanRom cleanGfx cleanGfxRes

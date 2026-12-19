@@ -35,6 +35,9 @@
 #include "res/forest_clearing.inc"
 #include "res/forest_objs.inc"
 #include "res/succulent_01.inc"
+#ifdef HAVE_SLEEP_CABIN
+#include "res/sleep_cabin.inc"
+#endif
 #ifdef HAVE_PLANT_SHEET
 #include "res/plant_stages.inc"
 #endif
@@ -2999,10 +3002,20 @@ static void sleep_update(void)
                 clear_oam();
 
                 /* Text is drawn into RAM; the NMI handler DMAs the map at the
-                 * next vblank. Drop the art layer on BG2 right after drawing. */
+                 * next vblank. With cabin art, load it on BG2 under the
+                 * text; without it, drop the art layer (BG2 off). */
                 text_overlay();
                 consoleDrawText(5, 10, "Goodnight...");
+#ifdef HAVE_SLEEP_CABIN
+                load_background(&sleep_cabin_til, &sleep_cabin_pal,
+                                &sleep_cabin_map,
+                                (&sleep_cabin_tilend - &sleep_cabin_til),
+                                (&sleep_cabin_palend - &sleep_cabin_pal),
+                                (u16)((u8 *)&sleep_cabin_mapend -
+                                      (u8 *)&sleep_cabin_map));
+#else
                 clear_bg();      /* BG2 off; BG1 text stays */
+#endif
             }
 
             sleep_timer++;
