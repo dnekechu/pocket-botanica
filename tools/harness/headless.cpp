@@ -130,6 +130,11 @@ static int		captured_w = 0, captured_h = 0;
 int			g_snes9x_dbg_one_shot = 0;
 int			g_snes9x_dbg_text1 = 0;
 static int		frame_count = 0;
+/* PB_AUDIO=<path.wav>: capture SPC output (16-bit stereo 32 kHz) to a WAV
+ * instead of muting. The resampler is drained once per frame after
+ * S9xMainLoop(); the RIFF/data sizes are patched in at exit. */
+static FILE		*audio_wav = NULL;
+static long		audio_pcm_bytes = 0;
 unsigned long	S9xTraceFrame = 0;	/* synced with frame_count for ppu.cpp/dma.cpp traces */
 extern unsigned long long g_s9x_op_count;	/* defined in cpuexec.cpp */
 extern unsigned long long g_s9x_fn[8];
@@ -252,21 +257,100 @@ void S9xPutImage (int width, int height)
 	frame_count++;
 	S9xTraceFrame++;
 
-	/* E5: VRAM + CGRAM + ScreenColors snapshot at render time */
-	if (frame_count == 45 || frame_count == 60 || frame_count == 85)
+	/* E5: VRAM + OAM + CGRAM + ScreenColors + framebuffer snapshot at render
+	 * time. Snapshot frames: comma-separated list in PB_E5_FRAMES, default
+	 * "45,60,85". The .fb dump uses the same raw format as the scene-script
+	 * DUMP= files, so screen pixels and VRAM/OAM are perfectly correlated. */
 	{
-		char pv[64];
-		snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.raw", frame_count);
-		FILE *pf = fopen(pv, "wb");
-		if (pf) { fwrite(Memory.VRAM, 1, 0x10000, pf); fclose(pf); }
+		static int snap_frames[32];
+		static int snap_nframes = 0;
+		static int snap_init = 0;
+		if (!snap_init)
+		{
+			snap_init = 1;
+			const char *env = getenv("PB_E5_FRAMES");
+			if (!env)
+				env = "45,60,85";
+			const char *p = env;
+			while (*p && snap_nframes < 32)
+			{
+				snap_frames[snap_nframes++] = (int) strtol(p, (char **) &p, 10);
+				if (*p == ',')
+					p++;
+			}
+		}
+		for (int i = 0; i < snap_nframes; i++)
+		{
+			if (snap_frames[i] != frame_count)
+				continue;
+			char pv[64];
+			FILE *pf;
 
-		snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.cg", frame_count);
-		pf = fopen(pv, "wb");
-		if (pf) { fwrite(PPU.CGDATA, 2, 256, pf); fclose(pf); }
+			snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.raw", frame_count);
+			pf = fopen(pv, "wb");
+			if (pf) { fwrite(Memory.VRAM, 1, 0x10000, pf); fclose(pf); }
 
-		snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.sc", frame_count);
-		pf = fopen(pv, "wb");
-		if (pf) { fwrite(IPPU.ScreenColors, 2, 256, pf); fclose(pf); }
+			snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.oa", frame_count);
+			pf = fopen(pv, "wb");
+			if (pf) { fwrite(PPU.OAMData, 1, 512, pf); fclose(pf); }
+
+			snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.cg", frame_count);
+			pf = fopen(pv, "wb");
+			if (pf) { fwrite(PPU.CGDATA, 2, 256, pf); fclose(pf); }
+
+			snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.sc", frame_count);
+			pf = fopen(pv, "wb");
+			if (pf) { fwrite(IPPU.ScreenColors, 2, 256, pf); fclose(pf); }
+
+			snprintf(pv, sizeof(pv), "/tmp/opencode/pv_%03d.fb", frame_count);
+			pf = fopen(pv, "wb");
+			if (pf) { fwrite(captured, 2, (size_t) captured_w * captured_h, pf); fclose(pf); }
+		}
+	}
+
+	/* #30: DSP voice state dump (voice 0 vs voice 1, etc.). Frames: PB_DSP_FRAMES
+	 * (comma-separated). Prints voll/volr/pitchl/pitchh/srcn/adsr0/adsr1/gain
+	 * plus the DSP's internal envelope level (dsp_envx_value) per voice. */
+	{
+		static int dsp_frames[32];
+		static int dsp_nframes = 0;
+		static int dsp_init = 0;
+		if (!dsp_init)
+		{
+			dsp_init = 1;
+			const char *env = getenv("PB_DSP_FRAMES");
+			if (env)
+			{
+				const char *p = env;
+				while (*p && dsp_nframes < 32)
+				{
+					dsp_frames[dsp_nframes++] = (int) strtol(p, (char **) &p, 10);
+					if (*p == ',')
+						p++;
+				}
+			}
+		}
+		for (int i = 0; i < dsp_nframes; i++)
+		{
+			if (dsp_frames[i] != frame_count)
+				continue;
+			fprintf(stderr, "PB_DSP frame %d:\n", frame_count);
+			for (int v = 0; v < 8; v++)
+			{
+				fprintf(stderr,
+					"  voice %d: voll=%3d volr=%3d pitch=%04X srcn=%2d adsr0=%02X adsr1=%02X gain=%02X envx=%3d outx=%02X\n",
+					v,
+					spc_core->dsp_reg_value(v, 0x00),
+					spc_core->dsp_reg_value(v, 0x01),
+					(spc_core->dsp_reg_value(v, 0x03) << 8) | spc_core->dsp_reg_value(v, 0x02),
+					spc_core->dsp_reg_value(v, 0x04),
+					spc_core->dsp_reg_value(v, 0x05),
+					spc_core->dsp_reg_value(v, 0x06),
+					spc_core->dsp_reg_value(v, 0x07),
+					spc_core->dsp_envx_value(v),
+					spc_core->dsp_reg_value(v, 0x09));
+			}
+		}
 	}
 }
 
@@ -656,6 +740,37 @@ int main (int argc, char **argv)
 	S9xInitSound(100, 0);
 	S9xSetSoundMute(TRUE);
 
+	/* PB_AUDIO=<path.wav>: capture the SPC mix to a WAV instead of muting. */
+	{
+		const char *audio_path = getenv("PB_AUDIO");
+		if (audio_path && *audio_path)
+		{
+			/* S9xSetSoundMute(FALSE) would be overridden by the no-sound-device
+			 * guard (!spc::sound_enabled -> Mute=TRUE), so set the flag direct. */
+			Settings.Mute = FALSE;
+			audio_wav = fopen(audio_path, "wb");
+			if (!audio_wav)
+			{
+				fprintf(stderr, "cannot open PB_AUDIO file %s\n", audio_path);
+				return 1;
+			}
+			unsigned char hdr[44];
+			memset(hdr, 0, sizeof(hdr));
+			memcpy(hdr, "RIFF", 4);
+			memcpy(hdr + 8, "WAVEfmt ", 8);
+			hdr[16] = 16;                         /* fmt chunk size */
+			hdr[20] = 1;                          /* format: PCM */
+			hdr[22] = 2;                          /* channels */
+			hdr[24] = 0x00; hdr[25] = 0x7D;       /* 32000 Hz */
+			hdr[28] = 0x00; hdr[29] = 0xF4; hdr[30] = 0x01; /* 128000 B/s */
+			hdr[32] = 4;                          /* block align */
+			hdr[34] = 16;                         /* bits */
+			memcpy(hdr + 36, "data", 4);
+			fwrite(hdr, 1, 44, audio_wav);
+			fprintf(stderr, "audio capture -> %s\n", audio_path);
+		}
+	}
+
 	if (!Memory.LoadROM(rom_filename))
 	{
 		fprintf(stderr, "Error opening the ROM file: %s\n", rom_filename);
@@ -768,6 +883,25 @@ int main (int argc, char **argv)
 			prev_it = (int)it;
 		}
 		S9xMainLoop();
+		if (audio_wav)
+		{
+			/* Drain the resampler into the WAV. UNITS: S9xGetSampleCount()
+			 * and the S9xMixSamples() count are both in 16-bit SHORTS
+			 * (stereo frame = 2 shorts), matching the FMOD callback's
+			 * len>>1 convention. dbuf is int16[32768] = 32768 shorts. */
+			static int16_t dbuf[32768];
+			int shorts = S9xGetSampleCount();
+			if (shorts > 0)
+			{
+				if (shorts > 32768)
+					shorts = 32768;
+				if (S9xMixSamples((uint8_t *)dbuf, shorts))
+				{
+					fwrite(dbuf, 2, (size_t)shorts, audio_wav);
+					audio_pcm_bytes += (long)shorts * 2;
+				}
+			}
+		}
 		if (getenv("NDBG"))
 			fprintf(stderr, "NDBG f=%d nmi_idle=%llu nmi_cv=%llu wfi=%d ch0=%02X ch1=%02X\n",
 			        f, g_s9x_nmi_idle, g_s9x_nmi_cv,
@@ -901,6 +1035,23 @@ int main (int argc, char **argv)
 			fclose(hf);
 			fprintf(stderr, "trace dumped: %llu entries\n", n);
 		}
+	}
+
+	if (audio_wav)
+	{
+		unsigned char h[4];
+		unsigned long tot;
+		tot = (unsigned long)(audio_pcm_bytes + 36);
+		h[0] = tot & 0xFF; h[1] = (tot >> 8) & 0xFF;
+		h[2] = (tot >> 16) & 0xFF; h[3] = (tot >> 24) & 0xFF;
+		fseek(audio_wav, 4, SEEK_SET); fwrite(h, 1, 4, audio_wav);
+		tot = (unsigned long)audio_pcm_bytes;
+		h[0] = tot & 0xFF; h[1] = (tot >> 8) & 0xFF;
+		h[2] = (tot >> 16) & 0xFF; h[3] = (tot >> 24) & 0xFF;
+		fseek(audio_wav, 40, SEEK_SET); fwrite(h, 1, 4, audio_wav);
+		fclose(audio_wav);
+		fprintf(stderr, "audio captured: %ld bytes (%.1f s)\n",
+		    audio_pcm_bytes, (double)audio_pcm_bytes / 128000.0);
 	}
 
 	S9xDeinitAPU();

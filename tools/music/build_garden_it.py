@@ -137,6 +137,11 @@ def build():
         "<HHHH", module, 32
     )
     assert (order_count, instrument_count, sample_count, pattern_count) == (256, 17, 17, 18)
+    # Channel 0 (flute) pan 100 in the source trips snesmod's surround
+    # threshold (pan >= 65 -> CF_SURROUND), which phase-inverts the right
+    # channel and cancels the flute in any mono downmix (issue #30).
+    # Match the pad channels at 32 instead.
+    module[0x40] = 32  # idempotent: source may already carry the fix
     table = 192 + order_count
     instruments = struct.unpack_from("<17I", module, table)
     samples = struct.unpack_from("<17I", module, table + 4 * instrument_count)
