@@ -155,6 +155,17 @@ Headless `basement.script`: day-2 unlock banner, basement VRAM
 byte-exact (773 tiles), planted sprite OAM exact at (42, 102).
 ROM md5 `6dfb90b9…`.
 
+### Goodnight banner: title overdraw + readability (user-reported, 2026-12-20)
+
+(1) Banner persisted over the title screen after waking: `title_enter`
+never cleared OAM (title case 0 reloads BG only). `clear_oam()` added
+to `title_enter`. (2) Readability: letter face gradient
+cream->gold->gold_dk->water sank the bottom half of each glyph into
+the dark plank; `build_goodnight_banner.py` now draws a bright cream
+face (gold floor shadow only) with gold_dk extrusion. Headless:
+morning banner VRAM byte-exact + exact OAM grid; title after wake
+shows 0 OAM entries. ROM md5 `8bbbec50…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.

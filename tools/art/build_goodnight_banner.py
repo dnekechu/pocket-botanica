@@ -3,8 +3,8 @@
 
 Programmatic, like the Clear Cut banner: fixed text that must stay
 legible. Night-sky theme: a deep-indigo plank with a crescent moon,
-stars and drifting Z's, cream-to-gold letters with an ink outline and
-water extrusion. The cabin art stays behind it on BG2.
+stars and drifting Z's, bright cream letters with an ink outline and
+gold_dk extrusion. The cabin art stays behind it on BG2.
 
 Output: game/res/goodnight_banner.png - a 128x128 sheet of 64 16x16
 sprites. Banner tile t (row-major over the 256x64 banner canvas,
@@ -148,17 +148,12 @@ def main():
         dil[:, :-1] |= union[:, 1:]
         region = canvas[oy:oy + h + EXTRUDE, ox:ox + w + EXTRUDE]
         region[dil & ~union] = idx("ink")
-        region[EXTRUDE:, EXTRUDE:][mask] = idx("water")  # extrusion
-        # face: moonlit cream top row, then gold -> gold_dk -> water
+        region[EXTRUDE:, EXTRUDE:][mask] = idx("gold_dk")  # extrusion
+        # face: bright cream throughout (the old cream->gold->water
+        # gradient sank the bottom half of each letter into the dark
+        # plank); gold only on the bottom two rows as a floor shadow.
         for y in range(h):
-            if y == 0:
-                col = idx("cream")
-            elif y < 7:
-                col = idx("gold")
-            elif y < 13:
-                col = idx("gold_dk")
-            else:
-                col = idx("water")
+            col = idx("gold") if y >= h - 2 else idx("cream")
             region[y, :w][mask[y]] = col
         canvas[oy:oy + h + EXTRUDE, ox:ox + w + EXTRUDE] = region
 

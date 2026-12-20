@@ -1651,6 +1651,10 @@ static void title_enter(void)
     title_substate = 0;
     title_cursor = 0;
     music_playing = 0;
+    /* Park every OAM entry: the Goodnight banner's sprites would
+     * otherwise persist over the title art (title case 0 reloads BG
+     * only, and case 1 draws no OAM). */
+    clear_oam();
 }
 
 static void title_update(void)
