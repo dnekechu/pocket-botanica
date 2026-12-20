@@ -2784,17 +2784,21 @@ static void enc_draw_stages(void)
     if (is_discovered(enc_page))
     {
         plant_gfx_load();
+        /* x centers the 16px sprite over the pot stands in the
+         * dedicated background (pot centers 74/110/146/182). */
         for (s = 0; s < 4; s++)
         {
-            x = (u16)(24 + s * 56);
+            x = (u16)(66 + s * 36);
             oamSet((u16)s * 4, x, 48, 3, 0, 0,
                    plant_gfx_offset(enc_page, s), 0);
             oamSetEx((u16)s * 4, OBJ_SMALL, OBJ_SHOW);
         }
-        consoleDrawText(2, 10, "Leaf");
-        consoleDrawText(8, 10, "Sprout");
+        /* Staggered rows: 36px pot spacing can't fit full words on
+         * one row (Sprout is 48px wide). */
+        consoleDrawText(7, 10, "Leaf");
+        consoleDrawText(11, 11, "Sprout");
         consoleDrawText(16, 10, "Young");
-        consoleDrawText(23, 10, "Bloom");
+        consoleDrawText(20, 11, "Bloom");
     }
     else
     {

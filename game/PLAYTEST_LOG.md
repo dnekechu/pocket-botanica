@@ -127,6 +127,18 @@ renamed "Vesey's". Headless `catalog.script`: page 1 (Barrel Cactus,
 planted to discover) OAM grid exact for all 4 stages; page 0 ???
 verified. ROM md5 `812d3094…`.
 
+### Catalog dedicated background (#40, 2026-12-20)
+
+Human ran `art/jobs/bg_catalog.json` (seed 20260002, source md5
+`ebc5c794…`). `prepare_master.py` PASS (deltaE 0.0397/0.0621/0.0873,
+12 colors); `validate_art.py` PASS (158/896 tiles); prepared PNG md5
+`502377d6…`. Sprite x re-aligned to the four pot stands in the art
+(centers 74/110/146/182, x=66+s*36); stage captions staggered over
+rows 10/11 to fit 36px pot spacing. Headless: catalog art VRAM
+0x1000 byte-exact (158 tiles), clear font byte-exact, stage OAM grid
+exact; B-exit restores hub art (0 bad windowsill tiles) and normal
+font. ROM md5 `9f952ef4…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
