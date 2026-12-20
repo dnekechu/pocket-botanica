@@ -203,6 +203,27 @@ work. Findings (suggestions, not yet fixed):
    below); hub footer/D-pad paging code for >8-slot locations is dead
    since the 4-slot cap (harmless, could be removed).
 
+### Freeplay suggestions implemented + Clear Cut jingle (2026-12-20)
+
+(1) Shop now stocks seeds only (equipment entries 40+ hidden until
+effects exist; buying them only incremented unread counters).
+(2) stage_text unified to Leaf/Sprout/Young/Bloom (Catalog/art
+vocabulary). (3) Watering an empty shelf shows "No plants here."
+and does not burn the day. (4) "Watered 1 plant!" pluralization;
+Arrange panels tightened for the 4-slot single row; dead >8-slot
+paging removed. Also found+fixed: transition exit left forest art
+on BG2 behind the hub menu (load_location_bg now called on exit).
+
+Victory jingle: tools/music/build_jingle_it.py (flute arpeggio
+C5 E5 G5 C6 E6 D6 C6 + C-major pad chord, 16 rows, speed 6 /
+tempo 200, from the First Light module) -> res/clearcut_jingle.it
+(smconv MOD_CLEARCUT_JINGLE; Makefile pins soundbank.h as a
+main.ps prerequisite so the new constant is never stale). spcLoad
+is asynchronous (~105 frames), so a jingle_wait hold (160 frames)
+precedes the countdown/A-skip in transition_update; hub theme
+resumes after. Headless PB_AUDIO: exact pitch sequence 21.9-23.1s,
+one-shot, silence until hub theme at 27.2s. ROM md5 `49e0f81b…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.

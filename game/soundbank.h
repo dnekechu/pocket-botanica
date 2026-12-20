@@ -7,8 +7,8 @@
 #define MOD_POCKET_BOTANICA_GARDEN_SIZE 	41260
 #define MOD_POLLEN_RESSURRECTION        	1
 #define MOD_POLLEN_RESSURRECTION_SIZE   	44137
-#define MOD_SOUNDBANK                   	2
-#define MOD_SOUNDBANK_SIZE              	0
+#define MOD_CLEARCUT_JINGLE             	2
+#define MOD_CLEARCUT_JINGLE_SIZE        	39024
 
 
 #endif // __SOUNDBANK_DEFINITIONS__

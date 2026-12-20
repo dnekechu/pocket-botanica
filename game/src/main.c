@@ -258,8 +258,9 @@ static const char *species_desc[NUM_SPECIES] = {
     "Slow ivory trunk."
 };
 
-/* Growth stage labels */
-static const char *stage_text[4] = { "Sprout", "Growing", "Almost", "Mature" };
+/* Growth stage labels - same vocabulary as the Catalog art captions
+ * (stage 0 is a leaf cutting rooting its own roots). */
+static const char *stage_text[4] = { "Leaf", "Sprout", "Young", "Bloom" };
 
 /* Bug 1 fix: slot positions moved to file scope (were static inside
  * hub_update, risking duplicate symbols if copied to other functions). */
@@ -454,6 +455,12 @@ static s8 forest_target = -1;
 static u8 transition_timer = 0;
 static u8 transition_dest = STATE_HUB;
 static u8 transition_type = TRANS_CLEARCUT;
+/* spcLoad() is asynchronous and slow (~100+ frames for a module), so
+ * the Clear Cut jingle load can be interrupted by the hub load if the
+ * transition exits early. jingle_wait holds the banner until the
+ * jingle has had time to load and play before the countdown/A-skip
+ * arms. */
+static u8 jingle_wait = 0;
 static u8 transition_dew = 0;
 
 /* Location reveal banner (SPEC 5) */
@@ -1943,23 +1950,6 @@ static void hub_main_update(void)
     if (pads & KEY_L) travel_loc(-1);
     if (pads & KEY_R) travel_loc(+1);
 
-    /* D-pad L/R: page through the location's plant slots (8 per page).
-     * Locations with <= 8 slots have one page and D-pad L/R does nothing. */
-    if (location_slots[cur_loc] > 8)
-    {
-        u8 pages = (u8)((location_slots[cur_loc] + 7) / 8);
-        if (pads & KEY_LEFT)
-        {
-            hub_page = (u8)((hub_page + pages - 1) % pages);
-            text_invalidate();
-        }
-        if (pads & KEY_RIGHT)
-        {
-            hub_page = (u8)((hub_page + 1) % pages);
-            text_invalidate();
-        }
-    }
-
     /* Retained mode: a cursor move or travel changes the display; invalidate
      * so the next frame redraws. (Mode entry returned above; text_screen_sync()
      * covers hub_mode/game_state transitions.) */
@@ -1988,9 +1978,6 @@ static void hub_main_update(void)
         text_panel(1, 19, 25, 9);           /* menu + footer */
         consoleDrawText(2, 1, "Day %d   Dew: %d", save->day, save->dew);
         consoleDrawText(2, 2, (char *)location_name[cur_loc]);
-        if (location_slots[cur_loc] > 8)
-            consoleDrawText(23, 2, "P%d", hub_page + 1);
-
         for (i = 0; i < MENU_COUNT; i++)
         {
             if (i == menu_cursor) {
@@ -2000,10 +1987,7 @@ static void hub_main_update(void)
                 consoleDrawText(4, 20 + i, (char *)menu_text[i]);
             }
         }
-        if (location_slots[cur_loc] > 8)
-            consoleDrawText(2, 26, "A: select   D-pad: page");   /* row 27 = panel border */
-        else
-            consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
+        consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
 
         /* Location reveal banner (SPEC 5) */
         if (reveal_timer > 0)
@@ -2073,14 +2057,12 @@ static void arrange_render(void)
     text_overlay();
     /* Panels must not overlap and text must stay inside the interior
      * (x+1..x+w-2, y+1..y+h-2): header rows 0-3 (interior 1-2), grid
-     * rows 4-11 (interior 5-10), info rows 13-22 (interior 14-21),
-     * footer rows 25-27 (interior 26). The old layout overlapped the
-     * header/grid panels, drew info text on the info panel's top border,
-     * and let header/stage strings run past the right border. */
+     * row 4-6 (interior 5 - one row of 4 slots), info rows 8-18
+     * (interior 9-17), footer rows 20-22 (interior 21). */
     text_panel(1, 0, 30, 4);            /* header: border + 2 rows + border */
-    text_panel(1, 4, 30, 8);            /* slot grid */
-    text_panel(1, 13, 30, 10);          /* info / substate / seed list */
-    text_panel(1, 25, 30, 3);           /* footer */
+    text_panel(1, 4, 30, 3);            /* slot grid (one row) */
+    text_panel(1, 8, 30, 11);           /* info / substate / seed list */
+    text_panel(1, 20, 30, 3);           /* footer */
     consoleDrawText(2, 1, "Arrange: %s", location_name[loc]);
     consoleDrawText(2, 2, "Dew: %d   Day %d", save->dew, save->day);
 
@@ -2113,25 +2095,25 @@ static void arrange_render(void)
     if (sp != 0)
     {
         st = save->stages[offset + arrange_cur];
-        consoleDrawText(2, 14, "Slot %d: %s", arrange_cur, species_name[sp]);
-        consoleDrawText(2, 15, "Stage: %s  Adj: +%d/day",
+        consoleDrawText(2, 10, "Slot %d: %s", arrange_cur, species_name[sp]);
+        consoleDrawText(2, 11, "Stage: %s  Adj: +%d/day",
                         stage_text[st], slot_adj_count(loc, arrange_cur));
     }
     else
     {
-        consoleDrawText(2, 14, "Slot %d: empty", arrange_cur);
+        consoleDrawText(2, 10, "Slot %d: empty", arrange_cur);
     }
 
     /* Substate panels */
     if (arrange_sub == ARRANGE_SELECT)
     {
-        consoleDrawText(2, 17, "Moving slot %d ...", arrange_src);
-        consoleDrawText(2, 18, "A: pick target   B: cancel");
+        consoleDrawText(2, 13, "Moving slot %d ...", arrange_src);
+        consoleDrawText(2, 14, "A: pick target   B: cancel");
     }
     else if (arrange_sub == ARRANGE_PLACE)
     {
-        consoleDrawText(2, 17, "Swap slots %d and %d?", arrange_src, arrange_cur);
-        consoleDrawText(2, 18, "A: confirm   B: cancel");
+        consoleDrawText(2, 13, "Swap slots %d and %d?", arrange_src, arrange_cur);
+        consoleDrawText(2, 14, "A: confirm   B: cancel");
     }
     else if (arrange_sub == ARRANGE_PLANT)
     {
@@ -2139,11 +2121,11 @@ static void arrange_render(void)
         u8 idx;
         u8 ss;
 
-        consoleDrawText(2, 17, "Plant seeds:");
+        consoleDrawText(2, 13, "Plant seeds:");
         nseeds = seed_count_in_stock();
         if (nseeds == 0)
         {
-            consoleDrawText(2, 18, "No seeds! Visit the Shop.");
+            consoleDrawText(2, 14, "No seeds! Visit the Shop.");
         }
         else
         {
@@ -2154,14 +2136,14 @@ static void arrange_render(void)
                 ss = nth_seed_in_stock(idx);
                 species_code(ss, code);
                 if (k == 0)
-                    consoleDrawText(2, 18 + k, "> %s x%d", code, save->seed_stock[ss]);
+                    consoleDrawText(2, 14 + k, "> %s x%d", code, save->seed_stock[ss]);
                 else
-                    consoleDrawText(4, 18 + k, "  %s x%d", code, save->seed_stock[ss]);
+                    consoleDrawText(4, 14 + k, "  %s x%d", code, save->seed_stock[ss]);
             }
         }
     }
 
-    consoleDrawText(2, 26, "D: move   A: act   B: back");
+    consoleDrawText(2, 21, "D: move   A: act   B: back");
 
 }
 
@@ -2324,6 +2306,12 @@ static void water_render(void)
             consoleDrawText(4, 10, "Already watered today.");
             consoleDrawText(4, 12, "A/B: back");
         }
+        else if (nplants == 0)
+        {
+            /* Watering an empty shelf would burn the day for 0 dew. */
+            consoleDrawText(4, 10, "No plants here.");
+            consoleDrawText(4, 12, "A/B: back");
+        }
         else
         {
             consoleDrawText(4, 10, "Water %s?", location_name[loc]);
@@ -2356,7 +2344,10 @@ static void water_render(void)
     }
     else /* WATER_RESULT */
     {
-        consoleDrawText(4, 10, "Watered %d plants!", water_count);
+        if (water_count == 1)
+            consoleDrawText(4, 10, "Watered 1 plant!");
+        else
+            consoleDrawText(4, 10, "Watered %d plants!", water_count);
         consoleDrawText(4, 11, "+%d dew   +%d seeds", water_dew, water_seeds);
         consoleDrawText(4, 12, "A: back");
     }
@@ -2482,7 +2473,7 @@ static void water_update(void)
     switch (water_sub)
     {
         case WATER_INIT:
-            if (get_bit(save->watered_today, loc))
+            if (get_bit(save->watered_today, loc) || nplants == 0)
             {
                 if (pads & (KEY_A | KEY_B))
                 {
@@ -2580,13 +2571,15 @@ static void shop_enter(void)
     u8 tries;
     u8 idx;
 
-    /* 5 random distinct items from the catalog pool */
+    /* 5 random distinct seed items. The first 40 pool entries are
+     * seeds; equipment (entries 40+) is hidden until its effects are
+     * implemented - buying it only incremented counters nothing reads. */
     for (i = 0; i < SHOP_STOCK; i++)
     {
         idx = 0;
         for (tries = 0; tries < 64; tries++)
         {
-            idx = rand_range(0, (u8)(SHOP_POOL_SIZE - 1));
+            idx = rand_range(0, 39);
             for (j = 0; j < i; j++)
             {
                 if (shop_items[j].type == shop_pool[idx].type &&
@@ -3095,6 +3088,7 @@ static void forest_update(void)
                             transition_dew = forest_tree_count;
                             transition_type = TRANS_CLEARCUT;
                             transition_timer = 120;
+                            jingle_wait = 160;
                             transition_dest = STATE_HUB;
                             game_state = STATE_TRANSITION;
                             return;
@@ -3156,7 +3150,11 @@ static void transition_update(void)
         }
     }
 
-    if (pads & (KEY_A | KEY_B))
+    if (jingle_wait > 0)
+    {
+        jingle_wait--;          /* let the jingle load + play first */
+    }
+    else if (pads & (KEY_A | KEY_B))
         transition_timer = 0;   /* skip the wait; A/B are edge-triggered,
                                  * so the chop press that entered the
                                  * transition does not count */
@@ -3166,6 +3164,10 @@ static void transition_update(void)
     {
         if (transition_dest == STATE_HUB)
         {
+            /* Reload the hub art: the transition left the forest
+             * clearing on BG2 (hub entry/travel reload it, but the
+             * transition exit only flipped hub_mode). */
+            load_location_bg(save->current_loc);
             hub_mode = HUB_MODE_MAIN;
             hub_dirty = 1;
         }
@@ -3390,8 +3392,27 @@ int main(void)
                 music_playing = 1;
             }
         }
-        else if ((game_state == STATE_SLEEP || game_state == STATE_TRANSITION) &&
-                 music_playing)
+        else if (game_state == STATE_TRANSITION)
+        {
+            /* Clear Cut victory jingle: one-shot, non-looping, loaded
+             * here (the proven load path, like hub/forest) rather than
+             * in transition_update. The hub theme resumes on exit. */
+            if (music_module != MOD_CLEARCUT_JINGLE)
+            {
+                spcStop();
+                spcLoad(MOD_CLEARCUT_JINGLE);
+                music_module = MOD_CLEARCUT_JINGLE;
+                music_playing = 0;
+            }
+            if (!music_playing)
+            {
+                spcSetMusicLoop(0);
+                spcPlay(0);
+                spcSetModuleVolume(100);
+                music_playing = 1;
+            }
+        }
+        else if (game_state == STATE_SLEEP && music_playing)
         {
             spcStop();
             music_playing = 0;
