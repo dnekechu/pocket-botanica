@@ -75,12 +75,15 @@ def pack_tile4(px):
     return out
 
 
-def font_tiles(mask):
-    """96 tiles x 32 B, 4bpp. Index map: 0 = transparent, 1 = navy backing,
-    2 = white glyph ink. The mask grid holds chars 0x20-0x7F (96 cells,
-    space at cell 0), so tile i (char 0x20+i) packs mask cell i directly.
-    Tile 0 (char 0x20, space) is forced fully blank so cleared map cells
-    show the art; letter tiles carry a navy backing under the white ink."""
+def font_tiles(mask, backing=1):
+    """96 tiles x 32 B, 4bpp. Index map: 0 = transparent, `backing` =
+    glyph backing, 2 = white glyph ink. The mask grid holds chars
+    0x20-0x7F (96 cells, space at cell 0), so tile i (char 0x20+i)
+    packs mask cell i directly. Tile 0 (char 0x20, space) is forced
+    fully blank so cleared map cells show the art; letter tiles carry
+    a navy backing (backing=1) under the white ink. With backing=0
+    the glyph ink floats over whatever is behind the text layer
+    (e.g. the black letterbox below the cabin, sleep morning screen)."""
     tiles = []
     for i in range(96):
         if i == 0:
@@ -88,7 +91,8 @@ def font_tiles(mask):
             continue
         r, c = divmod(i, 12)
         cell = mask[r * 8:r * 8 + 8, c * 8:c * 8 + 8]
-        px = [[2 if cell[row, x] else 1 for x in range(8)] for row in range(8)]
+        px = [[2 if cell[row, x] else backing for x in range(8)]
+              for row in range(8)]
         tiles += pack_tile4(px)
     return tiles
 
@@ -157,6 +161,7 @@ def emit(name, data):
 def main():
     mask = load_mask(DUMP)
     font = font_tiles(mask)
+    font_clear = font_tiles(mask, backing=0)
     box = box_tiles()
     with open(OUT, "w") as f:
         f.write("/* Pocket Botanica UI tiles: binary console font (chars 0x20-0x7F)\n"
@@ -164,6 +169,8 @@ def main():
                 " * tools/art/gen_ui_tiles.py. */\n")
         f.write("#ifndef UI_TILES_INC\n#define UI_TILES_INC\n\n")
         f.write(emit("ui_font_bin", font))
+        f.write("\n\n")
+        f.write(emit("ui_font_clear_bin", font_clear))
         f.write("\n\n")
         f.write(emit("ui_box_tiles", box))
         f.write("\n\n#endif\n")

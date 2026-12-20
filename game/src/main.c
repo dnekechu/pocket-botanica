@@ -3224,13 +3224,21 @@ static void sleep_update(void)
             {
                 text_gen_drawn = text_gen;
                 clear_oam();   /* hide the Goodnight banner */
+                /* White ink only, no navy backing: swap in the
+                 * transparent-backing font, then draw below the cabin
+                 * art (solid ink from y=168) in the black letterbox,
+                 * rows 22/24. The normal font is restored on wake. */
+                dma7_vram(ui_font_clear_bin, VRAM_FONT_TILES,
+                          sizeof(ui_font_clear_bin));
                 text_overlay();
-                consoleDrawText(6, 8, "Day %d", save->day);
-                consoleDrawText(4, 10, "A or START: wake up");
+                consoleDrawText(6, 22, "Day %d", save->day);
+                consoleDrawText(4, 24, "A or START: wake up");
             }
 
             if (pads & (KEY_A | KEY_START))
             {
+                dma7_vram(ui_font_bin, VRAM_FONT_TILES,
+                          sizeof(ui_font_bin));
                 game_state = STATE_TITLE;
                 title_enter();
             }

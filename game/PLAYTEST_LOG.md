@@ -107,6 +107,15 @@ transfers with swapped $43xx/$2116 regs. Fixed with vblank-sequenced
 CGRAM byte-exact vs .pic/.pal for forest, clearcut, goodnight, water;
 second Clear Cut clean. ROM md5 `95bce76a…`. ISSUES #39.
 
+### Morning text below cabin, white only (user-directed, 2026-12-20)
+
+Sleep case 2 text moved from rows 8/10 to rows 22/24 (cabin art is
+solid ink from y=168) and rendered with a new transparent-backing
+font variant (`ui_font_clear_bin`, `gen_ui_tiles.py` backing=0),
+uploaded to VRAM 0x5000 via `dma7_vram`; normal font restored on
+wake. Headless: morning font VRAM byte-exact vs clear variant, title
+font restored byte-exact. ROM md5 `cef0181b…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
