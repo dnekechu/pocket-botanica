@@ -95,6 +95,18 @@ over the cabin; morning case 2 clears the banner OAM. Headless:
 goodnight case 0 + second Clear Cut both 0 bad VRAM tiles, exact OAM
 grids. ROM md5 `7e3554dd…`. ISSUES #38.
 
+### #39 — Banner/text-box corruption on SuperZSNES (user report, 2026-12-20)
+
+Triage: headless snes9x rendered both banners cleanly; corruption was
+core-specific. Root cause: `oamInitGfxSet` reprograms channel 7 for the
+palette DMA immediately after starting the tile DMA, and the NMI
+text-map DMA can be pending at upload start — deferred-DMA cores fire
+transfers with swapped $43xx/$2116 regs. Fixed with vblank-sequenced
+`dma7_vram`/`dma7_cgram`/`obj_set_upload` (pointer split via
+`dmaMemory` union) for all five OBJ set loaders. Headless: VRAM +
+CGRAM byte-exact vs .pic/.pal for forest, clearcut, goodnight, water;
+second Clear Cut clean. ROM md5 `95bce76a…`. ISSUES #39.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.

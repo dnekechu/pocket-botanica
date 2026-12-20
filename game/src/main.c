@@ -1262,6 +1262,55 @@ static u8 forest_gfx_loaded = 0;
 static u8 clearcut_gfx_loaded = 0;
 static u8 goodnight_gfx_loaded = 0;
 
+/* Sequenced channel-7 DMA helpers for OBJ set uploads. oamInitGfxSet
+ * reprograms channel 7 for the palette DMA immediately after starting
+ * the tile DMA, and the NMI text-map DMA (channel 0) can still be
+ * pending when the upload starts: on deferred-DMA cores the tile DMA
+ * then fires with palette regs or the text DMA with the banner's
+ * $2116, garbling banner tiles and panel/text maps (ISSUES #37/#38
+ * follow-up: corruption on SuperZSNES, clean on snes9x headless).
+ * Here every transfer is bracketed by WaitForVBlank() so no $43xx /
+ * $2116 / $2121 register is touched while a DMA is pending. */
+static void dma7_vram(const u8 *src, u16 addr, u16 size)
+{
+    dmaMemory dm;
+    dm.mem.p = (void *)src;
+    WaitForVBlank();
+    REG_VMADDLH = addr;
+    REG_DAS7LH = size;
+    REG_A1T7LH = dm.mem.c.addr;
+    REG_A1B7 = dm.mem.c.bank;
+    REG_VMAIN = 0x80;        /* increment by 1 word */
+    REG_DMAP7 = 1;           /* word increment */
+    REG_BBAD7 = 0x18;        /* $2118 VRAM gate */
+    REG_MDMAEN = HDMA_CHANNEL7;
+    WaitForVBlank();
+}
+
+static void dma7_cgram(const u8 *src, u8 addr, u16 size)
+{
+    dmaMemory dm;
+    dm.mem.p = (void *)src;
+    WaitForVBlank();
+    REG_CGADD = addr;
+    REG_DAS7LH = size;
+    REG_A1T7LH = dm.mem.c.addr;
+    REG_A1B7 = dm.mem.c.bank;
+    REG_DMAP7 = 0;           /* byte increment, fixed $2122 */
+    REG_BBAD7 = 0x22;        /* $2122 CGRAM gate */
+    REG_MDMAEN = HDMA_CHANNEL7;
+    WaitForVBlank();
+}
+
+static void obj_set_upload(const u8 *til, u16 til_size,
+                           const u8 *pal, u16 pal_size,
+                           u8 pal_group, u16 addr)
+{
+    dma7_vram(til, addr, til_size);
+    dma7_cgram(pal, (u8)(128 + 16 * pal_group), pal_size);
+    REG_OBSEL = OBJ_SIZE16_L32 | (u8)(addr >> 13);
+}
+
 /* Bug 3 fix: sprite gfx set uploaded once (first use), not per plant.
  * Must be called with the screen force-blanked: the PPU ignores VRAM
  * writes during active display. */
@@ -1272,19 +1321,19 @@ static void plant_gfx_load(void)
      * title/art/font tiles and both tilemaps. Sprite palette -> OBJ
      * group 0 (CGRAM 128-143). */
 #ifdef HAVE_PLANT_SHEET
-    oamInitGfxSet(&plant_stages_til,
-                  (&plant_stages_tilend - &plant_stages_til),
-                  &plant_stages_pal,
-                  (&plant_stages_palend - &plant_stages_pal),
-                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+    obj_set_upload(&plant_stages_til,
+                   (u16)(&plant_stages_tilend - &plant_stages_til),
+                   &plant_stages_pal,
+                   (u16)(&plant_stages_palend - &plant_stages_pal),
+                   0, VRAM_SPRITE_TILES);
 #else
     /* Fallback until the 32-sprite plant sheet is generated: every plant
      * renders as succulent_01 (plant_gfx_offset returns SPRITE_TILE_BASE). */
-    oamInitGfxSet(&succulent_01_til,
-                  (&succulent_01_tilend - &succulent_01_til),
-                  &succulent_01_pal,
-                  (&succulent_01_palend - &succulent_01_pal),
-                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+    obj_set_upload(&succulent_01_til,
+                   (u16)(&succulent_01_tilend - &succulent_01_til),
+                   &succulent_01_pal,
+                   (u16)(&succulent_01_palend - &succulent_01_pal),
+                   0, VRAM_SPRITE_TILES);
 #endif
     plant_gfx_loaded = 1;
     forest_gfx_loaded = 0;  /* plant set just replaced the forest set in VRAM */
@@ -1299,11 +1348,11 @@ static void plant_gfx_load(void)
 static void drop_gfx_load(void)
 {
     if (drop_gfx_loaded) return;
-    oamInitGfxSet(&water_objs_til,
-                  (&water_objs_tilend - &water_objs_til),
-                  &water_objs_pal,
-                  (&water_objs_palend - &water_objs_pal),
-                  1, VRAM_DROP_TILES, OBJ_SIZE16_L32);
+    obj_set_upload(&water_objs_til,
+                   (u16)(&water_objs_tilend - &water_objs_til),
+                   &water_objs_pal,
+                   (u16)(&water_objs_palend - &water_objs_pal),
+                   1, VRAM_DROP_TILES);
     drop_gfx_loaded = 1;
     clearcut_gfx_loaded = 0;   /* drop sheet shares VRAM 0x0000 with banners */
     goodnight_gfx_loaded = 0;
@@ -1319,11 +1368,11 @@ static void drop_gfx_load(void) { /* no droplet sheet: glyph fallback */ }
 static void forest_gfx_load(void)
 {
     if (forest_gfx_loaded) return;
-    oamInitGfxSet(&forest_objs_til,
-                  (&forest_objs_tilend - &forest_objs_til),
-                  &forest_objs_pal,
-                  (&forest_objs_palend - &forest_objs_pal),
-                  0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
+    obj_set_upload(&forest_objs_til,
+                   (u16)(&forest_objs_tilend - &forest_objs_til),
+                   &forest_objs_pal,
+                   (u16)(&forest_objs_palend - &forest_objs_pal),
+                   0, VRAM_SPRITE_TILES);
     forest_gfx_loaded = 1;
     plant_gfx_loaded = 0;  /* forest set just replaced the plant set in VRAM */
     clearcut_gfx_loaded = 0;
@@ -1343,19 +1392,17 @@ static void forest_gfx_load(void)
 static void clearcut_gfx_load(void)
 {
     if (clearcut_gfx_loaded) return;
-    /* Upload in two 4 KB halves (the plant sheet's size): a single
-     * 8 KB channel-7 DMA starting right after the vblank NMI left the
-     * last ~2.3 KB of VRAM garbled (tiles 183-255) in headless dumps
-     * (ISSUES #37 follow-up). The second call re-uploads the palette
-     * (harmless) and re-waits for vblank. */
-    oamInitGfxSet(&clearcut_banner_til, 4096,
-                  &clearcut_banner_pal,
-                  (&clearcut_banner_palend - &clearcut_banner_pal),
-                  0, VRAM_DROP_TILES, OBJ_SIZE16_L32);
-    oamInitGfxSet(&clearcut_banner_til + 4096, 4096,
-                  &clearcut_banner_pal,
-                  (&clearcut_banner_palend - &clearcut_banner_pal),
-                  0, (u16)(VRAM_DROP_TILES + 0x800), OBJ_SIZE16_L32);
+    /* Two 4 KB halves (the plant sheet's size): a single 8 KB
+     * oamInitGfxSet left the last ~2.3 KB of VRAM garbled (tiles
+     * 183-255). obj_set_upload brackets each transfer with
+     * WaitForVBlank() so no $43xx/$2116 register is touched while a
+     * DMA is pending (see dma7_vram). */
+    dma7_vram(&clearcut_banner_til, VRAM_DROP_TILES, 4096);
+    dma7_vram(&clearcut_banner_til + 4096,
+              (u16)(VRAM_DROP_TILES + 0x800), 4096);
+    dma7_cgram(&clearcut_banner_pal, 128,
+               (u16)(&clearcut_banner_palend - &clearcut_banner_pal));
+    REG_OBSEL = OBJ_SIZE16_L32;
     clearcut_gfx_loaded = 1;
     plant_gfx_loaded = 0;
     forest_gfx_loaded = 0;
@@ -1392,14 +1439,12 @@ static void clearcut_banner_draw(void)
 static void goodnight_gfx_load(void)
 {
     if (goodnight_gfx_loaded) return;
-    oamInitGfxSet(&goodnight_banner_til, 4096,
-                  &goodnight_banner_pal,
-                  (&goodnight_banner_palend - &goodnight_banner_pal),
-                  0, VRAM_DROP_TILES, OBJ_SIZE16_L32);
-    oamInitGfxSet(&goodnight_banner_til + 4096, 4096,
-                  &goodnight_banner_pal,
-                  (&goodnight_banner_palend - &goodnight_banner_pal),
-                  0, (u16)(VRAM_DROP_TILES + 0x800), OBJ_SIZE16_L32);
+    dma7_vram(&goodnight_banner_til, VRAM_DROP_TILES, 4096);
+    dma7_vram(&goodnight_banner_til + 4096,
+              (u16)(VRAM_DROP_TILES + 0x800), 4096);
+    dma7_cgram(&goodnight_banner_pal, 128,
+               (u16)(&goodnight_banner_palend - &goodnight_banner_pal));
+    REG_OBSEL = OBJ_SIZE16_L32;
     goodnight_gfx_loaded = 1;
     plant_gfx_loaded = 0;
     forest_gfx_loaded = 0;
