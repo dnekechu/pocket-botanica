@@ -177,6 +177,32 @@ draw_plant_sprite + water droplets use the loc helpers. Headless
 `four_slots.script`: Windowsill and Basement OAM exact at the new
 positions. ROM md5 `5eb23435…`.
 
+### Freeplay round (headless, 2026-12-20)
+
+Exercised: hub/arrange (plant, swap, seed list), water (Windowsill +
+Basement droplet geometry, result, empty-shelf prompt), shop (buy x2,
+detail panel), catalog, forest (pips/stump), sleep->day 2->travel->
+Basement, title slot select/Continue. No crashes; all verified flows
+work. Findings (suggestions, not yet fixed):
+
+1. **Shop equipment is a money sink.** Buying Pot/Soil/Fert/Decor only
+   increments `pots_owned`/`soils_owned`/`fertilizer`/`scenery_owned`
+   (main.c:2629-2640); nothing reads them. Worse, "Pot: Sturdy +1 slot
+   pot." contradicts the new 4-slot cap. Either implement effects
+   (pot = +1 slot? soil = faster growth, fert = adjacency bonus) or
+   hide equipment until effects land.
+2. **Stage names disagree between screens.** Arrange `stage_text` =
+   Sprout/Growing/Almost/Mature; Catalog captions = Leaf/Sprout/Young/
+   Bloom (art stage 0 is a leaf cutting). One vocabulary please.
+3. **Watering an empty shelf burns the day.** Prompt offers "0 plants:
+   +1 dew each." and confirming sets `watered_today`, locking the
+   location for 0 dew. Disable watering (or show a "no plants" note)
+   when `nplants == 0`.
+4. **Polish nits:** "Watered 1 plants!" (pluralize); Arrange grid
+   panel rows 4-11 now hold a single row of 4 slots (empty space
+   below); hub footer/D-pad paging code for >8-slot locations is dead
+   since the 4-slot cap (harmless, could be removed).
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
