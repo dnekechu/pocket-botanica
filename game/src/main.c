@@ -3223,7 +3223,8 @@ static void sleep_update(void)
             if (text_needs_draw())
             {
                 text_gen_drawn = text_gen;
-                clear_oam();   /* hide the Goodnight banner */
+                /* The Goodnight banner stays up over the cabin; only
+                 * the text layer is refreshed. */
                 /* White ink only, no navy backing: swap in the
                  * transparent-backing font, then draw below the cabin
                  * art (solid ink from y=168) in the black letterbox,
