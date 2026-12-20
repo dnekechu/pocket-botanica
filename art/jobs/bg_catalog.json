@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "flat pixel-art seed catalog display board for a gardening game, deep green felt background covering the whole screen, dark wooden frame border around all four edges, a darker deep-green horizontal header band across the top, four small empty terracotta pots standing in a row on a wooden shelf across the upper-middle of the screen, a long wooden shelf plank beneath the pots, subtle decorative leaf sprigs in the four corners, a darker green horizontal footer strip along the bottom edge, simple flat color shapes, clean empty display board with no plants growing, no writing, no letters, no numbers, no logos, dark greens, wood browns, terracotta clay pots, gold accents, keep all areas flat and readable, 4:3 framing",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, letters, numbers, watermark, logo, people, character, cropped, letterbox, vignette, plants growing in pots, flowers, fruit, vegetables",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 20260002,
+    "prefix": "pb/bg_catalog",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/catalog_bg_hires.png",
+    "timeout": 1800
+  }
+]

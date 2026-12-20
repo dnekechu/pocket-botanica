@@ -31,3 +31,7 @@
 .section ".rodata_sleep" superfree
 .include "res/sleep_cabin_data.as"
 .ends
+
+.section ".rodata_catalog" superfree
+.include "res/catalog_bg_data.as"
+.ends

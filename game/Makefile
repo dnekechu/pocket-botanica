@@ -146,7 +146,7 @@ res/goodnight_banner.png: ../tools/art/build_goodnight_banner.py ../tools/art/go
 # data.asm #includes both sheet .as files; make them prerequisites of
 # data.obj so the fallback placeholders (or the real gfx4snes output)
 # are generated before assembly.
-data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as
+data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as res/catalog_bg_data.as
 
 PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant_f*_st*.png 2>/dev/null)
 DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)
@@ -181,6 +181,22 @@ res/water_objs.png: ../tools/art/build_plant_sheets.py $(DROP_SHEET_SRC)
 else
 res/water_objs_data.as:
 	@printf '; water sheet not yet generated (art pending)\n' > $@
+endif
+
+# Catalog background (art/jobs/bg_catalog.json, seed 20260002): same
+# BG rules. Until the human runs the comfy job and res/catalog_bg.png
+# is prepared, the catalog falls back to the panel layout; the
+# HAVE_CATALOG_BG flag flips automatically the moment the PNG exists.
+ifneq ($(wildcard res/catalog_bg.png),)
+CFLAGS += -DHAVE_CATALOG_BG
+src/main.ps: res/catalog_bg.inc
+gfx: res/catalog_bg.pic
+res/catalog_bg.pic res/catalog_bg_data.as res/catalog_bg.inc: res/catalog_bg.png
+	@echo convert background ... $(notdir $@)
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 0 -p -m -i $<
+else
+res/catalog_bg_data.as:
+	@printf '; catalog bg art not yet generated (art pending)\n' > $@
 endif
 
 # Sleep-cabin scene (art/jobs/bg_sleep_cabin.json, seed 20260001):

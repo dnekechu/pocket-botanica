@@ -37,6 +37,9 @@
 #include "res/succulent_01.inc"
 #include "res/clearcut_banner.inc"
 #include "res/goodnight_banner.inc"
+#ifdef HAVE_CATALOG_BG
+#include "res/catalog_bg.inc"
+#endif
 #ifdef HAVE_SLEEP_CABIN
 #include "res/sleep_cabin.inc"
 #endif
@@ -2757,24 +2760,26 @@ static void shop_update(void)
 static void enc_enter(void)
 {
     enc_page = 0;
+#ifdef HAVE_CATALOG_BG
+    /* Dedicated display-board background + white-ink-only font. The
+     * hub art and normal font are restored on B-exit (enc_update). */
+    load_background(&catalog_bg_til, &catalog_bg_pal,
+                    &catalog_bg_map,
+                    (&catalog_bg_tilend - &catalog_bg_til),
+                    (&catalog_bg_palend - &catalog_bg_pal),
+                    (u16)((u8 *)&catalog_bg_mapend -
+                          (u8 *)&catalog_bg_map));
+    dma7_vram(ui_font_clear_bin, VRAM_FONT_TILES,
+              sizeof(ui_font_clear_bin));
+#endif
     hub_mode = HUB_MODE_ENC;
 }
 
-static void enc_render(void)
+static void enc_draw_stages(void)
 {
     u8 s;
     u16 x;
 
-    clear_oam();
-    text_overlay();
-    text_panel(1, 0, 30, 4);            /* header: title + page/Found */
-    consoleDrawText(2, 1, "Vesey's Catalog");
-    consoleDrawText(2, 2, "Page %d/40    Found: %d/40",
-                    (u16)enc_page + 1, discovered_count());
-
-    /* Growth stages: one 16x16 sprite per stage of this species'
-     * shape family (plant sheet index family*4+stage). */
-    text_panel(1, 4, 30, 8);            /* stage row + captions */
     consoleDrawText(2, 5, "Growth stages:");
     if (is_discovered(enc_page))
     {
@@ -2795,27 +2800,52 @@ static void enc_render(void)
     {
         consoleDrawText(14, 7, "???");
     }
+}
 
-    text_panel(1, 12, 30, 12);          /* info */
+static void enc_draw_info(void)
+{
     if (is_discovered(enc_page))
     {
-        consoleDrawText(2, 13, (char *)species_name[enc_page]);
-        consoleDrawText(2, 14, "Set %d   Family: %s",
+        consoleDrawText(2, 14, (char *)species_name[enc_page]);
+        consoleDrawText(2, 15, "Set %d   Family: %s",
                         enc_page / SET_SIZE + 1,
                         (char *)family_name[species_family[enc_page]]);
-        consoleDrawText(2, 15, "Growth: 4 days to bloom");
-        consoleDrawText(2, 17, (char *)species_desc[enc_page]);
+        consoleDrawText(2, 16, "Growth: 4 days to bloom");
+        consoleDrawText(2, 18, (char *)species_desc[enc_page]);
     }
     else
     {
-        consoleDrawText(2, 13, "???");
-        consoleDrawText(2, 14, "Set %d   Undiscovered", enc_page / SET_SIZE + 1);
-        consoleDrawText(2, 16, "Plant this species to");
-        consoleDrawText(2, 17, "learn about it.");
+        consoleDrawText(2, 14, "???");
+        consoleDrawText(2, 15, "Set %d   Undiscovered", enc_page / SET_SIZE + 1);
+        consoleDrawText(2, 17, "Plant this species to");
+        consoleDrawText(2, 18, "learn about it.");
     }
+}
 
+static void enc_render(void)
+{
+    clear_oam();
+    text_overlay();
+#ifdef HAVE_CATALOG_BG
+    /* Dynamic text only, over the dedicated background art. */
+    consoleDrawText(2, 1, "Vesey's Catalog");
+    consoleDrawText(2, 3, "Page %d/40    Found: %d/40",
+                    (u16)enc_page + 1, discovered_count());
+    enc_draw_stages();
+    enc_draw_info();
+    consoleDrawText(2, 26, "L/R: page   B: back");
+#else
+    text_panel(1, 0, 30, 4);            /* header: title + page/Found */
+    consoleDrawText(2, 1, "Vesey's Catalog");
+    consoleDrawText(2, 2, "Page %d/40    Found: %d/40",
+                    (u16)enc_page + 1, discovered_count());
+    text_panel(1, 4, 30, 8);            /* stage row + captions */
+    enc_draw_stages();
+    text_panel(1, 12, 30, 12);          /* info */
+    enc_draw_info();
     text_panel(1, 25, 30, 3);           /* footer */
     consoleDrawText(2, 26, "L/R: page   B: back");
+#endif
 }
 
 static void enc_update(void)
@@ -2834,6 +2864,11 @@ static void enc_update(void)
     }
     else if (pads & KEY_B)
     {
+#ifdef HAVE_CATALOG_BG
+        /* Restore the hub art and normal font (enc_enter swapped both). */
+        dma7_vram(ui_font_bin, VRAM_FONT_TILES, sizeof(ui_font_bin));
+        load_location_bg(save->current_loc);
+#endif
         hub_exit_to_main();
         return;
     }
