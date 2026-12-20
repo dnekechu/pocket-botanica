@@ -1,0 +1,34 @@
+# Vesey's Catalog (formerly Encyclopedia): plant a seed to discover
+# species 1 (Barrel Cactus), then browse pages with D-pad L/R.
+# Page 0 (Aloe) stays ???; page 1 shows all 4 family stage sprites.
+120 A
+124
+180 A
+184
+280 A
+284
+320 RIGHT
+324
+360 RIGHT
+364
+400 A
+404
+440 A
+444
+480 B
+484
+520 DOWN
+524
+560 DOWN
+564
+600 DOWN
+604
+640 A
+644
+700 DUMP=/tmp/opencode/cat3_page0.raw
+760 RIGHT
+764
+820 DUMP=/tmp/opencode/cat3_page1.raw
+880 RIGHT
+884
+940 DUMP=/tmp/opencode/cat3_page2.raw

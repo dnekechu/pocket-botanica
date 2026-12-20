@@ -129,9 +129,8 @@ extern char SOUNDBANK__;
 #define SHOP_STOCK     5
 #define SHOP_POOL_SIZE 44
 
-/* Encyclopedia */
-#define ENC_PER_PAGE   8
-#define ENC_PAGES      5
+/* Vesey's Catalog (formerly Encyclopedia): one species per page, browsed
+ * with D-pad L/R page flips. */
 
 /* Location IDs */
 typedef enum {
@@ -183,7 +182,7 @@ typedef enum {
 
 /* Menu text */
 static const char *menu_text[MENU_COUNT] = {
-    "Arrange", "Water", "Shop", "Encyclopedia", "Forest", "Sleep"
+    "Arrange", "Water", "Shop", "Vesey's", "Forest", "Sleep"
 };
 
 /* Location names */
@@ -423,10 +422,8 @@ static shop_item_t shop_items[SHOP_STOCK];
 static u8 shop_cursor = 0;
 static char shop_msg[32];
 
-/* Encyclopedia (SPEC 4) */
-static u8 enc_sub = 0;      /* 0: list, 1: detail */
-static u8 enc_page = 0;     /* 0..ENC_PAGES-1 */
-static u8 enc_cursor = 0;   /* 0..ENC_PER_PAGE-1 within page */
+/* Vesey's Catalog (SPEC 4): one species per page */
+static u8 enc_page = 0;     /* 0..NUM_SPECIES-1 */
 
 /* Forest minigame state */
 static u8 forest_tree_count = 0;
@@ -1480,6 +1477,13 @@ static const u8 species_family[NUM_SPECIES] = {
     0, 2, 0, 5, 1, 5, 7, 3, 0, 3, 2, 6, 1, 7, 5, 3, 7, 6, 6, 4,
     0, 0, 6, 1, 1, 2, 6, 2, 2, 7, 6, 3, 2, 4, 2, 7, 5, 4, 0, 7
 };
+
+/* Catalog shape-family names (index = species_family entry) */
+static const char *family_name[8] = {
+    "Rosette", "Trailing", "Columnar", "Beaded",
+    "Fuzzy", "Flowering", "Banded", "Tree/Caudex"
+};
+
 
 /* SPEC 6: species/stage -> sprite tile offset. Sheet index = family*4 +
  * stage (0 leaf cutting, 1 sprout, 2 young, 3 bloom); gfx4snes packs
@@ -2752,126 +2756,89 @@ static void shop_update(void)
 
 static void enc_enter(void)
 {
-    enc_sub = 0;
     enc_page = 0;
-    enc_cursor = 0;
     hub_mode = HUB_MODE_ENC;
 }
 
 static void enc_render(void)
 {
-    u8 i;
-    u8 sp;
-    u8 dc;
-    u8 sc;
+    u8 s;
+    u16 x;
 
     clear_oam();
     text_overlay();
-    text_panel(1, 0, 28, 4);            /* header: border + 2 rows + border */
-    consoleDrawText(2, 1, "Encyclopedia");
-    dc = discovered_count();
-    sc = sets_complete();
-    consoleDrawText(2, 2, "Found: %d/40   Sets: %d/8", dc, sc);
+    text_panel(1, 0, 30, 4);            /* header: title + page/Found */
+    consoleDrawText(2, 1, "Vesey's Catalog");
+    consoleDrawText(2, 2, "Page %d/40    Found: %d/40",
+                    (u16)enc_page + 1, discovered_count());
 
-    if (enc_sub == 0)
+    /* Growth stages: one 16x16 sprite per stage of this species'
+     * shape family (plant sheet index family*4+stage). */
+    text_panel(1, 4, 30, 8);            /* stage row + captions */
+    consoleDrawText(2, 5, "Growth stages:");
+    if (is_discovered(enc_page))
     {
-        /* Species list: 8 per page, 5 pages */
-        text_panel(1, 4, 26, 10);       /* species list (below the 4-row header) */
-        for (i = 0; i < ENC_PER_PAGE; i++)
+        plant_gfx_load();
+        for (s = 0; s < 4; s++)
         {
-            sp = (u8)(enc_page * ENC_PER_PAGE + i);
-            if (is_discovered(sp))
-            {
-                consoleDrawText(i == enc_cursor ? 2 : 4, 5 + i,
-                                "%s (Set %d)", species_name[sp], sp / SET_SIZE + 1);
-            }
-            else
-            {
-                consoleDrawText(i == enc_cursor ? 2 : 4, 5 + i,
-                                "??? (Set %d)", sp / SET_SIZE + 1);
-            }
+            x = (u16)(24 + s * 56);
+            oamSet((u16)s * 4, x, 48, 3, 0, 0,
+                   plant_gfx_offset(enc_page, s), 0);
+            oamSetEx((u16)s * 4, OBJ_SMALL, OBJ_SHOW);
         }
-        text_panel(1, 24, 30, 4);       /* footer: border + 2 rows + border */
-        consoleDrawText(2, 25, "L/R:page  D:move");
-        consoleDrawText(2, 26, "A:info  B:back");
+        consoleDrawText(2, 10, "Leaf");
+        consoleDrawText(8, 10, "Sprout");
+        consoleDrawText(16, 10, "Young");
+        consoleDrawText(23, 10, "Bloom");
     }
     else
     {
-        sp = (u8)(enc_page * ENC_PER_PAGE + enc_cursor);
-        text_panel(3, 4, 26, 11);       /* detail (below the 4-row header) */
-        if (is_discovered(sp))
-        {
-            consoleDrawText(4, 5, (char *)species_name[sp]);
-            consoleDrawText(4, 6, "Set %d   Growth: 4 days", sp / SET_SIZE + 1);
-            consoleDrawText(4, 8, (char *)species_desc[sp]);
-            /* Illustration: succulent_01 is the only sprite asset so far
-             * (SPEC 6 - per-species art pending) */
-            plant_gfx_load();
-            oamSet(0, 120, 128, 3, 0, 0, plant_gfx_offset(0, 0), 0);
-            oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
-            consoleDrawText(11, 12, "Illustration");
-        }
-        else
-        {
-            /* Silhouette placeholder for undiscovered species (no gray
-             * outline art yet) */
-            consoleDrawText(4, 4, "???");
-            consoleDrawText(4, 5, "Set %d   Undiscovered", sp / SET_SIZE + 1);
-            consoleDrawText(4, 7, "Plant this species to");
-            consoleDrawText(4, 8, "learn about it.");
-        }
-        text_panel(1, 25, 20, 3);       /* footer */
-        consoleDrawText(2, 26, "A/B: back");
+        consoleDrawText(14, 7, "???");
     }
 
+    text_panel(1, 12, 30, 12);          /* info */
+    if (is_discovered(enc_page))
+    {
+        consoleDrawText(2, 13, (char *)species_name[enc_page]);
+        consoleDrawText(2, 14, "Set %d   Family: %s",
+                        enc_page / SET_SIZE + 1,
+                        (char *)family_name[species_family[enc_page]]);
+        consoleDrawText(2, 15, "Growth: 4 days to bloom");
+        consoleDrawText(2, 17, (char *)species_desc[enc_page]);
+    }
+    else
+    {
+        consoleDrawText(2, 13, "???");
+        consoleDrawText(2, 14, "Set %d   Undiscovered", enc_page / SET_SIZE + 1);
+        consoleDrawText(2, 16, "Plant this species to");
+        consoleDrawText(2, 17, "learn about it.");
+    }
+
+    text_panel(1, 25, 30, 3);           /* footer */
+    consoleDrawText(2, 26, "L/R: page   B: back");
 }
 
 static void enc_update(void)
 {
     u16 pads = padsDown(0);
 
-    if (enc_sub == 0)
+    if (pads & KEY_LEFT)
     {
-        if (pads & KEY_UP)
-        {
-            enc_cursor--;
-            if (enc_cursor >= ENC_PER_PAGE) enc_cursor = ENC_PER_PAGE - 1;
-        }
-        if (pads & KEY_DOWN)
-        {
-            enc_cursor++;
-            if (enc_cursor >= ENC_PER_PAGE) enc_cursor = 0;
-        }
-        if (pads & (KEY_LEFT | KEY_L))
-        {
-            enc_page--;
-            if (enc_page >= ENC_PAGES) enc_page = ENC_PAGES - 1;
-        }
-        if (pads & (KEY_RIGHT | KEY_R))
-        {
-            enc_page++;
-            if (enc_page >= ENC_PAGES) enc_page = 0;
-        }
-        if (pads & KEY_A)
-        {
-            enc_sub = 1;
-        }
-        else if (pads & KEY_B)
-        {
-            hub_exit_to_main();
-            return;
-        }
+        enc_page--;
+        if (enc_page >= NUM_SPECIES) enc_page = NUM_SPECIES - 1;
     }
-    else
+    if (pads & KEY_RIGHT)
     {
-        if (pads & (KEY_A | KEY_B))
-        {
-            enc_sub = 0;
-            text_invalidate();
-        }
+        enc_page++;
+        if (enc_page >= NUM_SPECIES) enc_page = 0;
+    }
+    else if (pads & KEY_B)
+    {
+        hub_exit_to_main();
+        return;
     }
 
-    /* Retained mode: cursor/page/substate changes all change the display. */
+    /* Retained mode: page changes redraw the whole page. */
     if (pads) text_invalidate();
 
     if (text_needs_draw())

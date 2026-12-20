@@ -116,6 +116,17 @@ uploaded to VRAM 0x5000 via `dma7_vram`; normal font restored on
 wake. Headless: morning font VRAM byte-exact vs clear variant, title
 font restored byte-exact. ROM md5 `cef0181b…`.
 
+### Vesey's Catalog (user-directed, 2026-12-20)
+
+Encyclopedia reworked into a full-screen "Vesey's Catalog": one
+species per page, D-pad L/R page flips (wrap 0..39), B back. Stage
+panel draws all 4 family stage sprites (plant_gfx_offset(sp, 0..3))
+with Leaf/Sprout/Young/Bloom captions; info panel shows name, set,
+family, growth, description. Undiscovered pages show ???. Menu entry
+renamed "Vesey's". Headless `catalog.script`: page 1 (Barrel Cactus,
+planted to discover) OAM grid exact for all 4 stages; page 0 ???
+verified. ROM md5 `812d3094…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
