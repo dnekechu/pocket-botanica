@@ -173,8 +173,9 @@ typedef enum {
 /* Location unlock thresholds (day count) */
 static const u8 location_unlock_day[NUM_LOCATIONS] = { 1, 10, 25, 2, 100 };
 
-/* Location slot counts (all multiples of GRID_COLS) */
-static const u8 location_slots[NUM_LOCATIONS] = { 8, 8, 12, 8, 20 };
+/* Location slot counts: 4 per location (one row of GRID_COLS) keeps
+ * each shelf tidy and centered on its background art. */
+static const u8 location_slots[NUM_LOCATIONS] = { 4, 4, 4, 4, 4 };
 
 /* Menu IDs */
 typedef enum {
@@ -262,36 +263,32 @@ static const char *stage_text[4] = { "Sprout", "Growing", "Almost", "Mature" };
 
 /* Bug 1 fix: slot positions moved to file scope (were static inside
  * hub_update, risking duplicate symbols if copied to other functions). */
-/* Column centers, measured off the source art's wood extent (rows 124-152:
- * x 34..202 at the back edge, widening to ~4..241 at the front). The old
- * {24, 72, 120, 168} put column 0 left of the table's slanted back-left
- * edge, over the curtain/floor. Even 46px spacing, both rows inside the
- * wood at every slot. */
-static const s16 slot_x[4] = { 50, 96, 142, 188 };
-/* Per-location pot-base rows (sprite BOTTOM). Windowsill: tabletop
- * spans y 124..152 (menu panel covers below). Basement (measured off
- * the prepared 256x224 art): the tray surface is y≈117 and the plank
- * front edge y≈130, so back-row bases sit at 118 and front-row bases
- * at 130. Locations without art yet use the Windowsill rows. */
-static const s16 loc_slot_y[NUM_LOCATIONS][2] = {
-    { 134, 152 }, { 134, 152 }, { 134, 152 }, { 118, 130 }, { 134, 152 }
+/* Per-location slot geometry: 4 slots, one row. Column centers and
+ * pot-base y (sprite BOTTOM) are measured off each prepared 256x224
+ * background. Windowsill: tabletop wood widens from x 34..202 at the
+ * back edge to ~4..241 at the front; a single row centered in the
+ * visible strip (y 124..152, menu panel covers below) sits at y=138.
+ * Basement: tray spans x 43..213 (front edge 53..204 at y=118) with
+ * the plank at y 121..129; centers span the tray at y=120. Locations
+ * without art yet use the Windowsill geometry. */
+static const s16 loc_slot_x[NUM_LOCATIONS][4] = {
+    { 50, 96, 142, 188 }, { 50, 96, 142, 188 }, { 50, 96, 142, 188 },
+    { 64, 107, 149, 192 }, { 50, 96, 142, 188 }
 };
+static const s16 loc_slot_y[NUM_LOCATIONS] = { 138, 138, 138, 120, 138 };
 
-static s16 loc_slot_y_at(u8 loc, u8 row)
+static s16 loc_slot_x_at(u8 loc, u8 col)
 {
     if (loc >= NUM_LOCATIONS) loc = 0;
-    if (row >= 2) row = 1;
-    return loc_slot_y[loc][row];
+    if (col >= GRID_COLS) col = GRID_COLS - 1;
+    return loc_slot_x[loc][col];
 }
-/* Pot bases on the table's wood surface. Measured from the source art
- * (artwork_source/windowsill_256x224.png, 1:1 with screen space): the
- * tabletop spans y 124..166, but the menu panel (text y=19 tile = px 152)
- * covers everything below, so the visible strip is 124..152. slot_y is the
- * sprite BOTTOM (oamSet y = slot_y - 16 for the 16x16 plant sprites), so
- * row 0 bases at 134 (back of table, bodies rising above the back edge as
- * perspective demands) and row 1 bases at 152 (front, just above the panel
- * border). The old {88, 138} put row 0 on the windowsill (the pots in the
- * source art are background decoration, not plant slots). */
+
+static s16 loc_slot_y_at(u8 loc)
+{
+    if (loc >= NUM_LOCATIONS) loc = 0;
+    return loc_slot_y[loc];
+}
 
 
 /*===============================================================================
@@ -339,8 +336,8 @@ typedef struct {
 } savegame_t;
 
 #define SAVE_MAGIC   0x5042u   /* 'PB' */
-#define SAVE_VERSION 3u        /* v0.13: Basement 16->8 slots shifts the
-                                  Greenhouse slot offset; old saves reset */
+#define SAVE_VERSION 4u        /* v0.14: all locations capped at 4 slots;
+                                  slot offsets shift again; old saves reset */
 
 /* Fix: SAVE_SIZE must match the real struct size. v0.4 used 148,
  * which truncated the SRAM copy at scenery_owned, silently losing seed stock,
@@ -1546,8 +1543,8 @@ static u16 plant_gfx_offset(u8 species, u8 stage)
 static void draw_plant_sprite(u16 id, u8 loc, u8 sp, u8 st, u8 row, u8 col,
                               u8 hflip)
 {
-    oamSet(id, (u16)(slot_x[col] - 8),
-           (u16)(loc_slot_y_at(loc, row) - 16), 3,
+    oamSet(id, (u16)(loc_slot_x_at(loc, col) - 8),
+           (u16)(loc_slot_y_at(loc) - 16), 3,
            hflip, 0, plant_gfx_offset(sp, st), 0);
     oamSetEx(id, OBJ_SMALL, OBJ_SHOW);
 }
@@ -2422,16 +2419,16 @@ static void water_anim_step(u8 loc)
             if (ft < 16)
             {
                 draw_plant_sprite(i * 4, loc, sp, st, row, col, 0);
-                oamSet((u16)(8 + i) * 4, (u16)(slot_x[col] - 8),
-                       (u16)(loc_slot_y_at(loc, row) - 48 + (s16)ft * 2), 3, 0, 0,
+                oamSet((u16)(8 + i) * 4, (u16)(loc_slot_x_at(loc, col) - 8),
+                       (u16)(loc_slot_y_at(loc) - 48 + (s16)ft * 2), 3, 0, 0,
                        (u16)(VRAM_DROP_TILES / 16), 1);
                 oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_SHOW);
             }
             else if (ft < 22)
             {
                 draw_plant_sprite(i * 4, loc, sp, st, row, col, 0);
-                oamSet((u16)(8 + i) * 4, (u16)(slot_x[col] - 8),
-                       (u16)(loc_slot_y_at(loc, row) - 16), 3, 0, 0,
+                oamSet((u16)(8 + i) * 4, (u16)(loc_slot_x_at(loc, col) - 8),
+                       (u16)(loc_slot_y_at(loc) - 16), 3, 0, 0,
                        (u16)(VRAM_DROP_TILES / 16 + 2), 1);
                 oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_SHOW);
             }

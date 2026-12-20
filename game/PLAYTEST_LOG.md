@@ -166,6 +166,17 @@ face (gold floor shadow only) with gold_dk extrusion. Headless:
 morning banner VRAM byte-exact + exact OAM grid; title after wake
 shows 0 OAM entries. ROM md5 `8bbbec50…`.
 
+### 4 slots per location (user-directed, 2026-12-20)
+
+Windowsill 8 plants was crowded; Basement plants off-center. All
+locations capped at 4 slots (one row); SAVE_VERSION 3->4. Per-location
+geometry measured off prepared art: `loc_slot_x`/`loc_slot_y`
+(Windowsill {50,96,142,188} @ y=138 centered in the visible tabletop
+strip; Basement {64,107,149,192} @ y=120 spanning the tray 43..213).
+draw_plant_sprite + water droplets use the loc helpers. Headless
+`four_slots.script`: Windowsill and Basement OAM exact at the new
+positions. ROM md5 `5eb23435…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
