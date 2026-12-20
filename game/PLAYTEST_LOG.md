@@ -85,6 +85,16 @@ moved to word 0x0000 (invalidates drop sheet), upload split into two
 dump 14: 0 bad tiles, art byte-identical to forest-only dump.
 ROM md5 `ff6b54bc…`.
 
+### #38 — Second Clear Cut garble + Goodnight banner (user reports, 2026-12-20)
+
+Clear Cut banner garbled on second play: `clearcut_gfx_loaded` never
+reset by plant/drop/forest uploads. Fixed by invalidating banner flags
+from every OBJ set loader. Goodnight: bare white-on-blue text replaced
+with a programmatic night-sky OBJ banner (moon/stars/Zzz, indigo plank)
+over the cabin; morning case 2 clears the banner OAM. Headless:
+goodnight case 0 + second Clear Cut both 0 bad VRAM tiles, exact OAM
+grids. ROM md5 `7e3554dd…`. ISSUES #38.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.

@@ -1,0 +1,14 @@
+{
+  "name": "goodnight banner OBJ palette (night sky: indigo plank, moon, stars)",
+  "colors": [
+    {"name": "dummy", "hex": "#FF00FF", "rgb": [255, 0, 255]},
+    {"name": "ink", "hex": "#191919", "rgb": [25, 25, 25]},
+    {"name": "water_deep", "hex": "#103A63", "rgb": [16, 58, 99]},
+    {"name": "water", "hex": "#196394", "rgb": [25, 99, 148]},
+    {"name": "gold", "hex": "#F7CE4A", "rgb": [247, 206, 74]},
+    {"name": "gold_dk", "hex": "#CE9C21", "rgb": [206, 156, 33]},
+    {"name": "cream", "hex": "#F7E6BD", "rgb": [247, 230, 189]},
+    {"name": "sage", "hex": "#C5DEA5", "rgb": [197, 222, 165]},
+    {"name": "pink", "hex": "#EF7BAD", "rgb": [239, 123, 173]}
+  ]
+}

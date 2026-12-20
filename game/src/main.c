@@ -36,6 +36,7 @@
 #include "res/forest_objs.inc"
 #include "res/succulent_01.inc"
 #include "res/clearcut_banner.inc"
+#include "res/goodnight_banner.inc"
 #ifdef HAVE_SLEEP_CABIN
 #include "res/sleep_cabin.inc"
 #endif
@@ -1255,6 +1256,11 @@ static void text_panel(u8 x, u8 y, u8 w, u8 h)
  * succulents because forest_gfx_loaded stayed set after the hub had
  * uploaded the plant sheet). */
 static u8 forest_gfx_loaded = 0;
+/* Banner sets share VRAM word 0x0000 (see clearcut/goodnight_gfx_load):
+ * any other OBJ set upload must invalidate these, or a re-entry renders
+ * the previous scene's tiles (#37 follow-up: second Clear Cut garbled). */
+static u8 clearcut_gfx_loaded = 0;
+static u8 goodnight_gfx_loaded = 0;
 
 /* Bug 3 fix: sprite gfx set uploaded once (first use), not per plant.
  * Must be called with the screen force-blanked: the PPU ignores VRAM
@@ -1282,6 +1288,8 @@ static void plant_gfx_load(void)
 #endif
     plant_gfx_loaded = 1;
     forest_gfx_loaded = 0;  /* plant set just replaced the forest set in VRAM */
+    clearcut_gfx_loaded = 0;
+    goodnight_gfx_loaded = 0;
 }
 
 #ifdef HAVE_DROPS_SHEET
@@ -1297,6 +1305,8 @@ static void drop_gfx_load(void)
                   (&water_objs_palend - &water_objs_pal),
                   1, VRAM_DROP_TILES, OBJ_SIZE16_L32);
     drop_gfx_loaded = 1;
+    clearcut_gfx_loaded = 0;   /* drop sheet shares VRAM 0x0000 with banners */
+    goodnight_gfx_loaded = 0;
 }
 #else
 static void drop_gfx_load(void) { /* no droplet sheet: glyph fallback */ }
@@ -1316,6 +1326,8 @@ static void forest_gfx_load(void)
                   0, VRAM_SPRITE_TILES, OBJ_SIZE16_L32);
     forest_gfx_loaded = 1;
     plant_gfx_loaded = 0;  /* forest set just replaced the plant set in VRAM */
+    clearcut_gfx_loaded = 0;
+    goodnight_gfx_loaded = 0;
 }
 
 /* Clear Cut banner (ISSUES #37): 64 16x16 sprites in a 128x128 sheet
@@ -1328,8 +1340,6 @@ static void forest_gfx_load(void)
  * forest + plant sets. Banner tile t (row-major over the 256x64 banner
  * canvas) is sheet sprite t, drawn at canvas position (t%16, t/16),
  * with gfxoffset 2*(t%8) + 32*(t/8) (OAM tile base 0). */
-static u8 clearcut_gfx_loaded = 0;
-
 static void clearcut_gfx_load(void)
 {
     if (clearcut_gfx_loaded) return;
@@ -1350,6 +1360,7 @@ static void clearcut_gfx_load(void)
     plant_gfx_loaded = 0;
     forest_gfx_loaded = 0;
     drop_gfx_loaded = 0;
+    goodnight_gfx_loaded = 0;
 }
 
 #define CLEARCUT_BANNER_Y 8
@@ -1366,6 +1377,48 @@ static void clearcut_banner_draw(void)
     }
     /* Hide the remaining OAM entries: clear_oam() only parks the first 8
      * in the legacy callers' pattern; make the whole table explicit. */
+    for (t = 64; t < 128; t++)
+    {
+        oamSet((u16)t * 4, 255, 255, 0, 0, 0, 0, 0);
+        oamSetEx((u16)t * 4, OBJ_SMALL, OBJ_HIDE);
+    }
+}
+
+/* Goodnight banner (sleep screen): same OBJ-banner pattern as the Clear
+ * Cut banner - 64 16x16 sprites at VRAM word 0x0000 (ends exactly at
+ * the 0x1000 art boundary, so the cabin BG2 art is untouched), split
+ * into two 4 KB DMA halves, OBJ palette group 0. Drawn over the cabin
+ * instead of bare consoleDrawText (white-on-blue, no border). */
+static void goodnight_gfx_load(void)
+{
+    if (goodnight_gfx_loaded) return;
+    oamInitGfxSet(&goodnight_banner_til, 4096,
+                  &goodnight_banner_pal,
+                  (&goodnight_banner_palend - &goodnight_banner_pal),
+                  0, VRAM_DROP_TILES, OBJ_SIZE16_L32);
+    oamInitGfxSet(&goodnight_banner_til + 4096, 4096,
+                  &goodnight_banner_pal,
+                  (&goodnight_banner_palend - &goodnight_banner_pal),
+                  0, (u16)(VRAM_DROP_TILES + 0x800), OBJ_SIZE16_L32);
+    goodnight_gfx_loaded = 1;
+    plant_gfx_loaded = 0;
+    forest_gfx_loaded = 0;
+    drop_gfx_loaded = 0;
+    clearcut_gfx_loaded = 0;
+}
+
+#define GOODNIGHT_BANNER_Y 8
+
+static void goodnight_banner_draw(void)
+{
+    u8 t;
+    for (t = 0; t < 64; t++)
+    {
+        oamSet((u16)t * 4, (u16)((t % 16) * 16),
+               (u16)(GOODNIGHT_BANNER_Y + (t / 16) * 16), 3, 0, 0,
+               (u16)(2 * (t % 8) + 32 * (t / 8)), 0);
+        oamSetEx((u16)t * 4, OBJ_SMALL, OBJ_SHOW);
+    }
     for (t = 64; t < 128; t++)
     {
         oamSet((u16)t * 4, 255, 255, 0, 0, 0, 0, 0);
@@ -3062,11 +3115,14 @@ static void sleep_update(void)
             {
                 clear_oam();
 
-                /* Text is drawn into RAM; the NMI handler DMAs the map at the
-                 * next vblank. With cabin art, load it on BG2 under the
-                 * text; without it, drop the art layer (BG2 off). */
+                /* Night-sky banner over the cabin instead of bare
+                 * white-on-blue text. Text layer is cleared (no text on
+                 * this screen); the banner is OBJ priority 3, above BG2.
+                 * With cabin art, load it on BG2 under the banner;
+                 * without it, drop the art layer (BG2 off). */
+                goodnight_gfx_load();
+                goodnight_banner_draw();
                 text_overlay();
-                consoleDrawText(5, 10, "Goodnight...");
 #ifdef HAVE_SLEEP_CABIN
                 load_background(&sleep_cabin_til, &sleep_cabin_pal,
                                 &sleep_cabin_map,
@@ -3122,6 +3178,7 @@ static void sleep_update(void)
             if (text_needs_draw())
             {
                 text_gen_drawn = text_gen;
+                clear_oam();   /* hide the Goodnight banner */
                 text_overlay();
                 consoleDrawText(6, 8, "Day %d", save->day);
                 consoleDrawText(4, 10, "A or START: wake up");
