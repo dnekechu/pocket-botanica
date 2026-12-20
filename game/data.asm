@@ -32,6 +32,10 @@
 .include "res/sleep_cabin_data.as"
 .ends
 
+.section ".rodata_basement" superfree
+.include "res/basement_bg_data.as"
+.ends
+
 .section ".rodata_catalog" superfree
 .include "res/catalog_bg_data.as"
 .ends

@@ -139,6 +139,22 @@ rows 10/11 to fit 36px pot spacing. Headless: catalog art VRAM
 exact; B-exit restores hub art (0 bad windowsill tiles) and normal
 font. ROM md5 `9f952ef4…`.
 
+### Basement Grow Room (user-directed, 2026-12-20)
+
+Second location live, per user decisions: unlock day 2 (was 50),
+8 slots (was 16, SAVE_VERSION 2->3), pure slot expansion (no LED
+mechanic). Art: user-supplied `Pixel-Art Grow Shelf Workshop.png`
+(source md5 `56176684…`, already plant-free) -> prepare_master.py
+PASS (deltaE 0.0584/0.0902/0.2272, 15 colors) -> validate_art.py
+PASS (773/896 tiles) -> gfx4snes (in ROM at 0x10000). Per-location
+slot rows: `loc_slot_y` (Basement {118, 130} measured off the tray
+surface/plank front edge; others keep Windowsill {134, 152});
+draw_plant_sprite + water droplets take loc. L/R shoulder travel in
+hub main was already implemented and now reaches the Basement.
+Headless `basement.script`: day-2 unlock banner, basement VRAM
+byte-exact (773 tiles), planted sprite OAM exact at (42, 102).
+ROM md5 `6dfb90b9…`.
+
 ## Pending
 
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.

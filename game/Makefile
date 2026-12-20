@@ -146,7 +146,7 @@ res/goodnight_banner.png: ../tools/art/build_goodnight_banner.py ../tools/art/go
 # data.asm #includes both sheet .as files; make them prerequisites of
 # data.obj so the fallback placeholders (or the real gfx4snes output)
 # are generated before assembly.
-data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as res/catalog_bg_data.as
+data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as res/catalog_bg_data.as res/basement_bg_data.as
 
 PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant_f*_st*.png 2>/dev/null)
 DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)
@@ -197,6 +197,22 @@ res/catalog_bg.pic res/catalog_bg_data.as res/catalog_bg.inc: res/catalog_bg.png
 else
 res/catalog_bg_data.as:
 	@printf '; catalog bg art not yet generated (art pending)\n' > $@
+endif
+
+# Basement Grow Room background (from artwork_source/Pixel-Art Grow
+# Shelf Workshop.png, prepared with prepare_master.py): same BG rules.
+# Until res/basement_bg.png is prepared, the Basement falls back to the
+# Windowsill art; HAVE_BASEMENT_BG flips automatically when it exists.
+ifneq ($(wildcard res/basement_bg.png),)
+CFLAGS += -DHAVE_BASEMENT_BG
+src/main.ps: res/basement_bg.inc
+gfx: res/basement_bg.pic
+res/basement_bg.pic res/basement_bg_data.as res/basement_bg.inc: res/basement_bg.png
+	@echo convert background ... $(notdir $@)
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 0 -p -m -i $<
+else
+res/basement_bg_data.as:
+	@printf '; basement bg art not yet generated (art pending)\n' > $@
 endif
 
 # Sleep-cabin scene (art/jobs/bg_sleep_cabin.json, seed 20260001):

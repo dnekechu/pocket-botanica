@@ -40,6 +40,9 @@
 #ifdef HAVE_CATALOG_BG
 #include "res/catalog_bg.inc"
 #endif
+#ifdef HAVE_BASEMENT_BG
+#include "res/basement_bg.inc"
+#endif
 #ifdef HAVE_SLEEP_CABIN
 #include "res/sleep_cabin.inc"
 #endif
@@ -168,10 +171,10 @@ typedef enum {
 #define TRANS_CLEARCUT  0
 
 /* Location unlock thresholds (day count) */
-static const u8 location_unlock_day[NUM_LOCATIONS] = { 1, 10, 25, 50, 100 };
+static const u8 location_unlock_day[NUM_LOCATIONS] = { 1, 10, 25, 2, 100 };
 
 /* Location slot counts (all multiples of GRID_COLS) */
-static const u8 location_slots[NUM_LOCATIONS] = { 8, 8, 12, 16, 20 };
+static const u8 location_slots[NUM_LOCATIONS] = { 8, 8, 12, 8, 20 };
 
 /* Menu IDs */
 typedef enum {
@@ -265,6 +268,21 @@ static const char *stage_text[4] = { "Sprout", "Growing", "Almost", "Mature" };
  * edge, over the curtain/floor. Even 46px spacing, both rows inside the
  * wood at every slot. */
 static const s16 slot_x[4] = { 50, 96, 142, 188 };
+/* Per-location pot-base rows (sprite BOTTOM). Windowsill: tabletop
+ * spans y 124..152 (menu panel covers below). Basement (measured off
+ * the prepared 256x224 art): the tray surface is y≈117 and the plank
+ * front edge y≈130, so back-row bases sit at 118 and front-row bases
+ * at 130. Locations without art yet use the Windowsill rows. */
+static const s16 loc_slot_y[NUM_LOCATIONS][2] = {
+    { 134, 152 }, { 134, 152 }, { 134, 152 }, { 118, 130 }, { 134, 152 }
+};
+
+static s16 loc_slot_y_at(u8 loc, u8 row)
+{
+    if (loc >= NUM_LOCATIONS) loc = 0;
+    if (row >= 2) row = 1;
+    return loc_slot_y[loc][row];
+}
 /* Pot bases on the table's wood surface. Measured from the source art
  * (artwork_source/windowsill_256x224.png, 1:1 with screen space): the
  * tabletop spans y 124..166, but the menu panel (text y=19 tile = px 152)
@@ -274,7 +292,7 @@ static const s16 slot_x[4] = { 50, 96, 142, 188 };
  * perspective demands) and row 1 bases at 152 (front, just above the panel
  * border). The old {88, 138} put row 0 on the windowsill (the pots in the
  * source art are background decoration, not plant slots). */
-static const s16 slot_y[2] = { 134, 152 };
+
 
 /*===============================================================================
  * Save data structure (205 bytes per slot)
@@ -321,7 +339,8 @@ typedef struct {
 } savegame_t;
 
 #define SAVE_MAGIC   0x5042u   /* 'PB' */
-#define SAVE_VERSION 2u        /* v0.12: magic/version/seen_mask, dead fields */
+#define SAVE_VERSION 3u        /* v0.13: Basement 16->8 slots shifts the
+                                  Greenhouse slot offset; old saves reset */
 
 /* Fix: SAVE_SIZE must match the real struct size. v0.4 used 148,
  * which truncated the SRAM copy at scenery_owned, silently losing seed stock,
@@ -956,19 +975,31 @@ static void load_background(const void *tile_data, const void *pal_data,
     setScreenOn();
 }
 
-/* SPEC 5: per-location background switching.
- * Only the Windowsill art exists so far; every location falls back to it
- * until office/patio/basement/greenhouse tilesets are produced (see
- * "Art Asset Requirements" in IMPLEMENTATION_SPEC.md). The switch gives the
- * new art a one-line hook per location. */
+/* SPEC 5: per-location background switching. Windowsill and Basement
+ * Grow Room have art; every other location falls back to Windowsill
+ * until its tileset is produced. */
 static void load_location_bg(u8 loc)
 {
     switch (loc)
     {
         case LOC_WINDOWSILL:
+            load_background(&windowsill_til, &windowsill_pal, &windowsill_map,
+                            (&windowsill_tilend - &windowsill_til),
+                            (&windowsill_palend - &windowsill_pal),
+                            (u16)((u8 *)&windowsill_mapend - (u8 *)&windowsill_map));
+            break;
+#ifdef HAVE_BASEMENT_BG
+        case LOC_BASEMENT:
+            load_background(&basement_bg_til, &basement_bg_pal,
+                            &basement_bg_map,
+                            (&basement_bg_tilend - &basement_bg_til),
+                            (&basement_bg_palend - &basement_bg_pal),
+                            (u16)((u8 *)&basement_bg_mapend -
+                                  (u8 *)&basement_bg_map));
+            break;
+#endif
         /* case LOC_OFFICE:     load_background(&office_til, &office_pal, &office_map, ...);     TODO: new art
          * case LOC_PATIO:      load_background(&patio_til, &patio_pal, &patio_map, ...);        TODO: new art
-         * case LOC_BASEMENT:   load_background(&basement_til, &basement_pal, &basement_map, ...); TODO: new art
          * case LOC_GREENHOUSE: load_background(&greenhouse_til, &greenhouse_pal, &greenhouse_map, ...); TODO: new art
          */
         default:
@@ -1512,9 +1543,11 @@ static u16 plant_gfx_offset(u8 species, u8 stage)
 #endif
 }
 
-static void draw_plant_sprite(u16 id, u8 sp, u8 st, u8 row, u8 col, u8 hflip)
+static void draw_plant_sprite(u16 id, u8 loc, u8 sp, u8 st, u8 row, u8 col,
+                              u8 hflip)
 {
-    oamSet(id, (u16)(slot_x[col] - 8), (u16)(slot_y[row] - 16), 3,
+    oamSet(id, (u16)(slot_x[col] - 8),
+           (u16)(loc_slot_y_at(loc, row) - 16), 3,
            hflip, 0, plant_gfx_offset(sp, st), 0);
     oamSetEx(id, OBJ_SMALL, OBJ_SHOW);
 }
@@ -1544,7 +1577,7 @@ static void draw_loc_sprites(u8 loc, u8 page)
         if (row >= 2) row = 1;
         if (col >= GRID_COLS) col = GRID_COLS - 1;
 
-        draw_plant_sprite(sprite_idx * 4, sp, st, row, col, 0);
+        draw_plant_sprite(sprite_idx * 4, loc, sp, st, row, col, 0);
         sprite_idx++;
     }
 
@@ -2375,7 +2408,7 @@ static void water_anim_step(u8 loc)
         if (elapsed < (u8)(i * 3))
         {
             /* Not started yet: plant normal, droplet hidden. */
-            draw_plant_sprite(i * 4, sp, st, row, col, 0);
+            draw_plant_sprite(i * 4, loc, sp, st, row, col, 0);
             oamSet((u16)(8 + i) * 4, 255, 255, 0, 0, 0, 0, 0);
             oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_HIDE);
         }
@@ -2384,17 +2417,17 @@ static void water_anim_step(u8 loc)
             ft = (u8)(elapsed - i * 3);
             if (ft < 16)
             {
-                draw_plant_sprite(i * 4, sp, st, row, col, 0);
+                draw_plant_sprite(i * 4, loc, sp, st, row, col, 0);
                 oamSet((u16)(8 + i) * 4, (u16)(slot_x[col] - 8),
-                       (u16)(slot_y[row] - 48 + (s16)ft * 2), 3, 0, 0,
+                       (u16)(loc_slot_y_at(loc, row) - 48 + (s16)ft * 2), 3, 0, 0,
                        (u16)(VRAM_DROP_TILES / 16), 1);
                 oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_SHOW);
             }
             else if (ft < 22)
             {
-                draw_plant_sprite(i * 4, sp, st, row, col, 0);
+                draw_plant_sprite(i * 4, loc, sp, st, row, col, 0);
                 oamSet((u16)(8 + i) * 4, (u16)(slot_x[col] - 8),
-                       (u16)(slot_y[row] - 16), 3, 0, 0,
+                       (u16)(loc_slot_y_at(loc, row) - 16), 3, 0, 0,
                        (u16)(VRAM_DROP_TILES / 16 + 2), 1);
                 oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_SHOW);
             }
@@ -2402,7 +2435,7 @@ static void water_anim_step(u8 loc)
             {
                 oamSet((u16)(8 + i) * 4, 255, 255, 0, 0, 0, 0, 0);
                 oamSetEx((u16)(8 + i) * 4, OBJ_SMALL, OBJ_HIDE);
-                draw_plant_sprite(i * 4, sp, st, row, col,
+                draw_plant_sprite(i * 4, loc, sp, st, row, col,
                                   (u8)(((ft - 22) / 4) & 1));
             }
         }
