@@ -5,15 +5,17 @@ gfx4snes folds the sheet into 128x64 chunks (2x2 32px sprites per
 chunk row, 4 chunk rows of 8x8 blocks). Within a chunk, 8x8 blocks are
 stored block-row-major: block (bx, by) of a 16x8 block chunk lands at
 tile bx + 16*by, and chunks are stacked in x-fold then y order
-(verified empirically on 64x32 and 256x32 marker sheets). A 32x32
-sprite therefore occupies 16 tiles strided across 4 block rows. The
-plant window loader in game/src/main.c DMA's one 512-byte chunk per
-sprite, so the sheet is repacked here into sprite-major order: sprite
-k owns tiles 16k..16k+15 in row-major 4x4 order. Only the .pic bytes
-change; the gfx4snes .inc/.as symbols are unaffected.
-
-Usage: repack_plant32.py IN.pic WIDTH HEIGHT SPRITES_PER_ROW
-"""
+(verified empirically on 64x32 and 256x32 marker sheets). The SNES
+hardware fetches a 32x32 sprite's 8x8 subtile at (col c, row r) as
+tile base + c + 16*r (row stride 16), so a sprite spans 52 tiles with
+a 64-tile pitch - but that layout is a VRAM concern, not a ROM one:
+this repack stores each sprite's 16 tiles compactly in row-major
+4x4 order (512 B/sprite, 16 KB for all 32), and the window loader in
+game/src/main.c DMA's the four 128-byte rows into hardware positions
+(dst word + 0x100*r). The Dec 20 version DMA'd the compact layout
+contiguously, so rows 1-3 fetched neighbouring sprites' tiles and
+pots/jars (rows 20-31) never rendered. Only the .pic bytes change;
+the gfx4snes .inc/.as symbols are unaffected."""
 import sys
 
 TILE = 32

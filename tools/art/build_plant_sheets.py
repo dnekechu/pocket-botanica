@@ -64,9 +64,8 @@ def stamp_pot(im, stage):
                 px[x, y] = SAGE if x >= 20 else LIME_HI
             px[8, y] = INK
             px[23, y] = INK
-            if x == 10:                          # highlight
-                px[10, y] = LIME_HI
-                px[11, y] = LIME_HI
+            px[10, y] = LIME_HI                  # highlight
+            px[11, y] = LIME_HI
         for x in range(9, 23):
             px[x, 29] = SOIL                     # water line
         for x in range(8, 24):
@@ -132,12 +131,18 @@ def build_plants(tmp):
             convert(plant_source(fam, stage), out, OBJ_PALETTE, size=32)
             stamp_pot(Image.open(out), stage).save(out)
             sprites.append(out)
-    sheet = os.path.join(tmp, "plant_stages.png")
-    assemble(sprites, 256, 128, sheet, 32)
-    validate(sheet, 256, 128, OBJ_PALETTE)
-    # copyfile, not replace: /tmp and the repo may be different filesystems.
-    shutil.copyfile(sheet, os.path.join(RES, "plant_stages.png"))
-    print("Wrote %s (32 sprites, 256x128, 32x32)" % os.path.join(RES, "plant_stages.png"))
+    # Two 16-sprite sheets (256x64): the repacked .pic needs 64 tiles
+    # per sprite, so one 32-sprite sheet would be 64 KB and overflow a
+    # single 32 KB ROM bank. Each half gets its own gfx4snes conversion
+    # and data.asm section.
+    for half, name in ((sprites[:16], "plant_stages_a.png"),
+                       (sprites[16:], "plant_stages_b.png")):
+        sheet = os.path.join(tmp, name)
+        assemble(half, 256, 64, sheet, 32)
+        validate(sheet, 256, 64, OBJ_PALETTE)
+        # copyfile, not replace: /tmp and the repo may be different filesystems.
+        shutil.copyfile(sheet, os.path.join(RES, name))
+        print("Wrote %s (16 sprites, 256x64, 32x32)" % os.path.join(RES, name))
 
 
 def build_drops(tmp):

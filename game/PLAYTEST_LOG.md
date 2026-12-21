@@ -328,3 +328,32 @@ the plank tiles, so programmatic grain stays coherent.
 Headless verified: header inset + ornaments clear on Windowsill
 and Basement; panel dither reads as subtle gradient. ROM md5
 21c954973a7e86b73087b8474a50852d.
+
+## Dec 21 — five-issue triage (user-reported)
+
+1) Panel dither macroblocks: D0-D3 flat-shade tiles switched per
+   panel row produced 8x8 bands. Replaced with two 8x8-Bayer
+   pixel-speckle tiles (D0 ~12% / D1 ~31% idx 6), level 0->1 only.
+   Box tiles moved to VRAM 0x6300 (BOX_TILE_BASE 304) to fit.
+2) Wood header: brighter RGB555 wood palette (mid r20 g12 b5, hi
+   r28 g17 b8...), three plank tones (FILL/FILL_C/FILL_B seams
+   every 3 cols), grainy glyph backing (streaks/dips/knots).
+3) Pots/jars invisible - ROOT CAUSE: repack_plant32 used 4x4
+   row-major order, but the hardware fetches 32x32 subtile (c,r)
+   as tile base + c + 16*r. Rows 1-3 fetched neighbours' tiles.
+   Fixed: repack stores 64-tile-pitch layout (32KB per 16-sprite
+   half, sheets A/B, own banks); plant_window_load DMA's 1024 B
+   per sprite into 4 slots of 0x80 words. Offsets applied at
+   runtime (dma7_vram_off, bank-carry) after link-time symbol+offset
+   overflowed 16 bits. ROM enlarged 256KB -> 512KB (ROMBANKS 16,
+   ROMSIZE 09; LoROM max 1MB, HiROM 2MB). stamp_pot jar-highlight
+   dead-code bug fixed; sheet regenerated (gate PASS). Headless:
+   VRAM slot decode shows jar/pot; hub/catalog/basement pots
+   visible.
+4) Shop: merchant plant sprite at (16,72) overlapped the detail
+   panel (OBJ priority 3 > text layer). Sprite removed; panels
+   own the screen.
+5) Location reveal: moved below the wood header (panel row 3,
+   h=3, centered name, no dashes; h=4 only when announcing an
+   unlock). Headless verified on Windowsill + Basement.
+ROM: 512 KB, md5 1f7feeca06cbd5d781d32bb981df0825.

@@ -29,7 +29,7 @@ glyph cell is an opaque box cell (kills the v0.6 panel bleed, ISSUES #1).
 Panel tiles: 10 8x8 tiles, palette indices into text palette group 0:
   0 transparent (corner clip)  1 navy fill  2 light border  3 mid border
   4 lime (pip fill)  5 dark green (pip outline); the 10th tile is the
-  forest health pip (tile index BOX_TILE_BASE+9 in main.c).
+  forest health pip (tile index BOX_TILE_BASE+11 in main.c).
 Design: 1px light outer line + 1px mid inner line, rounded (2px-clipped)
 corners, FFVI-dialog-box style.
 
@@ -119,10 +119,6 @@ BOX_DESIGNS = [
     ["23111111"] * 6 + ["02333333", "00222222"],
     # CBR
     ["11111132"] * 6 + ["33333320", "22222200"],
-    # FILL2: lighter navy shade for the Bayer dither in text_panel() /
-    # text_commit() (palette idx 6). Alternating with FILL breaks the
-    # flat blue field without changing the mean brightness much.
-    ["66666666"] * 8,
 ]
 
 # Wood-plank header banner tiles (hub main top rows, cols 3-28):
@@ -135,20 +131,51 @@ BOX_DESIGNS = [
 # the same tile mirrored with the text-map hflip bit (0x40).
 # The glyph row between them uses the wood-backed font
 # (ui_font_wood_bin, grainy idx 7/8/9/10/11 backing, ink idx 2).
+# Pixel-level dither fill variants (palette idx 1 = navy, 6 = one-step-
+# lighter navy), generated in box_tiles(): each is an 8x8 Bayer-
+# speckled tile (standard 8x8 ordered-dither matrix, thresholds on
+# 0..64), NOT a flat shade and not a tiled 4x4 repeat. text_panel() /
+# text_commit() pick D0 (~12% idx 6) at the top row to D1 (~31%) at
+# the bottom row, so the field reads as a fine-grained, gentle
+# gradient instead of 8x8 macroblocks or strong bands.
+DITHER_THRESHOLDS = [8, 20]
+DITHER_BAYER8 = [
+    [0, 32, 8, 40, 2, 34, 10, 42],
+    [48, 16, 56, 24, 50, 18, 58, 26],
+    [12, 44, 4, 36, 14, 46, 6, 38],
+    [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41],
+    [51, 19, 59, 27, 49, 17, 57, 25],
+    [15, 47, 7, 39, 13, 45, 5, 37],
+    [63, 31, 55, 23, 61, 29, 53, 21],
+]
+
+
+def dither_design(threshold):
+    return ["".join("6" if DITHER_BAYER8[y][x] < threshold else "1"
+                    for x in range(8)) for y in range(8)]
+
+
 HEADER_DESIGNS = [
-    # HDR_TOP: dark top edge, highlight line, grainy wood body
+    # HDR_TOP: dark top edge, highlight line, grain streaks + knot
     ["88888888", "99999999", "77777777", "78777777",
-     "77777777", "77777787", "77777777", "77787777"],
+     "77777777", "77777787", "77777777", "78777777"],
     # HDR_FILL: highlight row, grainy body, shadow row
     ["99999999", "77777777", "78777777", "77777777",
      "77777787", "77777777", "78777777", "88888888"],
     # HDR_BOT: grainy body, shadow + dark bottom edge
     ["77777777", "78777777", "77777777", "77777787",
      "77777777", "77787777", "88888888", "88888888"],
-    # HDR_FILL_B: seam variant (dark right edge), shifted grain
+    # HDR_FILL_B: board seam (dark right edge), shifted grain
     ["99999998", "77777778", "77787778", "77777778",
      "77777778", "77787778", "77777778", "88888888"],
-    # HDR_END: left end cap, nails at rows 1 and 6
+    # HDR_FILL_C: darker grain variant (deep dips + streak), used
+    # between HDR_FILL and HDR_FILL_B so boards alternate in tone
+    ["77777777", "78777777", "77777777", "77777777",
+     "78777777", "77777777", "77777787", "88888888"],
+    # HDR_END: left end cap - vertical grain, nail heads at rows 1
+    # and 6, dark edge, knot shading. Right cap is the same tile
+    # mirrored with the text-map hflip bit (0x40).
     ["87787777", "87789777", "87787777", "87787777",
      "87787777", "87787777", "87789777", "87787777"],
 ]
@@ -188,7 +215,11 @@ def header_font_tiles(mask):
                 elif row in (3, 6) and (x * 3 + gi) % 7 == 0:
                     line.append(10)
                 elif row == 4 and x == 3 and gi % 3 == 0:
-                    line.append(11)
+                    line.append(11)                  # knot
+                elif row == 1 and (x + gi) % 5 == 0:
+                    line.append(10)                  # light streak
+                elif row == 6 and (x * 2 + gi) % 5 == 0:
+                    line.append(8)                   # dark dip
                 else:
                     line.append(7)
             px.append(line)
@@ -197,7 +228,7 @@ def header_font_tiles(mask):
 
 # Health pip (forest minigame): lime fill + dark-green outline so the dot
 # reads on both the clearing grass and the dirt patches. Palette slots 4/5
-# in text palette group 0 (main.c text_pal_ext). Tile index BOX_TILE_BASE+9.
+# in text palette group 0 (main.c text_pal_ext). Tile index BOX_TILE_BASE+11.
 PIP_DESIGN = [
     "00000000",
     "00555500",
@@ -211,15 +242,19 @@ PIP_DESIGN = [
 
 
 def box_tiles():
-    """Panel tiles + health pip + wood header tiles, 16 x 32 B, 4bpp.
-    Text palette group 0: 0 = transparent (corner clip), 1 = navy fill /
-    glyph backing, 2 = white (glyph ink + light border line), 3 = pale
-    blue (mid border line), 4 = lime (pip fill), 5 = dark green (pip
-    outline), 6 = lighter navy (dither fill), 7/8/9 = wood_mid/dark/hi
-    (header plank). FFVI-dialog style: dark field, thin bright edge; the
-    pip (tile +10) is the forest minigame's per-tree health marker."""
+    """Panel tiles + dither fills + health pip + wood header tiles,
+    18 x 32 B, 4bpp. Text palette group 0: 0 = transparent (corner
+    clip), 1 = navy fill / glyph backing, 2 = white (glyph ink + light
+    border line), 3 = pale blue (mid border line), 4 = lime (pip fill),
+    5 = dark green (pip outline), 6 = lighter navy (dither speckle),
+    7-11 = wood shades (header plank + wood-backed font). Order:
+    BOX_* (0-8), dither levels D0-D1 (9-10), PIP (11), HDR_* (12-17).
+    FFVI-dialog style: dark field, thin bright edge; the pip is the
+    forest minigame's per-tree health marker."""
     tiles = []
-    for design in BOX_DESIGNS + [PIP_DESIGN] + HEADER_DESIGNS:
+    designs = BOX_DESIGNS + [dither_design(t) for t in DITHER_THRESHOLDS] \
+        + [PIP_DESIGN] + HEADER_DESIGNS
+    for design in designs:
         assert len(design) == 8 and all(len(r) == 8 for r in design)
         px = [[int(ch) for ch in row] for row in design]
         tiles += pack_tile4(px)

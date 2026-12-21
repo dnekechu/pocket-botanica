@@ -56,7 +56,8 @@
 #include "res/sleep_cabin.inc"
 #endif
 #ifdef HAVE_PLANT_SHEET
-#include "res/plant_stages.inc"
+#include "res/plant_stages_a.inc"
+#include "res/plant_stages_b.inc"
 #endif
 #ifdef HAVE_DROPS_SHEET
 #include "res/water_objs.inc"
@@ -99,8 +100,8 @@ extern char SOUNDBANK__;
  *   0x5000-0x5600  console font tiles (96 glyphs, chars 0x20-0x7F). The
  *                  binary font in res/ui_tiles.inc is DMA'd over the
  *                  library default at init (see main()).
- *   0x5600-0x56A0  panel box + health-pip tiles (10 tiles, text layer
- *                  chars 96..105; the panel lives in the text tilemap
+ *   0x6300-0x6440  panel box + dither + health-pip + header tiles
+ *                  (20 tiles; the panel lives in the text tilemap
  *                  itself, like v0.6)
  *   0x5800-0x5C00  console text tilemap (what BG1 displays)
  *   0x6800-0x6C00  background tilemap (title and hub share it)
@@ -119,14 +120,16 @@ extern char SOUNDBANK__;
  * Text-layer tile index = VRAM_HEADER_FONT_IDX + charset index. */
 #define VRAM_HEADER_FONT_TILES 0x6000
 #define VRAM_HEADER_FONT_IDX   ((VRAM_HEADER_FONT_TILES - VRAM_FONT_TILES) / 16)
-/* Panel tiles live in the text tilemap itself (tile indices 96..105, see
- * BOX_TILE_BASE), DMA'd to VRAM_BOX_TILES. The text layer fetches 4bpp
- * 32-byte tiles (TileShift=5), and ui_font_bin/ui_box_tiles are generated
- * in exactly that format (gen_ui_tiles.py) -- same packing as the .pic
- * sheets. The re-stamp dmaCopyVram() after each bgInitTileSet() is
+/* Panel tiles live in the text tilemap itself (see BOX_TILE_BASE),
+ * DMA'd to VRAM_BOX_TILES. The text layer fetches 4bpp 32-byte tiles
+ * (TileShift=5), and ui_font_bin/ui_box_tiles are generated in exactly
+ * that format (gen_ui_tiles.py) -- same packing as the .pic sheets.
+ * VRAM_BOX_TILES sits in the free gap after the header font (0x6270)
+ * and before the art map (0x6800): 18 tiles = 288 words, ending at
+ * 0x6420. The re-stamp dmaCopyVram() after each bgInitTileSet() is
  * belt-and-braces in case a future art upload grows into this region. */
-#define VRAM_BOX_TILES     0x5600   /* word addr of ui_box_tiles = text tile 96 */
-#define BOX_TILE_BASE      96       /* text-layer tile index of ui_box_tiles[0] */
+#define VRAM_BOX_TILES     0x6300   /* word addr of ui_box_tiles */
+#define BOX_TILE_BASE      304      /* text-layer tile index of ui_box_tiles[0] */
 #define VRAM_TEXT_MAP      0x5800
 #define VRAM_ART_MAP       0x6800
 #define VRAM_TEXT_SCRATCH  0x7800
@@ -1176,8 +1179,9 @@ static void text_overlay(void)
 }
 
 /* Box tile indices are text-layer-relative; ui_box_tiles[] order (generated)
- * is FILL, TOP, BOT, LEFT, RIGHT, CTL, CTR, CBL, CBR, FILL2, PIP,
- * HDR_TOP, HDR_FILL, HDR_BOT at BOX_TILE_BASE..+15. */
+ * is FILL, TOP, BOT, LEFT, RIGHT, CTL, CTR, CBL, CBR, dither levels
+ * D0-D1 (pixel-speckled, see dither_tile), PIP, HDR_TOP, HDR_FILL,
+ * HDR_BOT, HDR_FILL_B, HDR_FILL_C, HDR_END at BOX_TILE_BASE..+17. */
 #define BOX_FILL    (BOX_TILE_BASE + 0)
 #define BOX_TOP     (BOX_TILE_BASE + 1)
 #define BOX_BOT     (BOX_TILE_BASE + 2)
@@ -1187,33 +1191,32 @@ static void text_overlay(void)
 #define BOX_CTR     (BOX_TILE_BASE + 6)
 #define BOX_CBL     (BOX_TILE_BASE + 7)
 #define BOX_CBR     (BOX_TILE_BASE + 8)
-#define BOX_FILL2   (BOX_TILE_BASE + 9)   /* lighter navy, dither shade */
-#define PIP_TILE    (BOX_TILE_BASE + 10)  /* forest health pip (gen_ui_tiles) */
-#define HDR_TOP     (BOX_TILE_BASE + 11)  /* wood header top edge */
-#define HDR_FILL    (BOX_TILE_BASE + 12)  /* wood header body */
-#define HDR_BOT     (BOX_TILE_BASE + 13)  /* wood header bottom edge */
-#define HDR_FILL_B  (BOX_TILE_BASE + 14)  /* seam variant (dark right edge) */
-#define HDR_END     (BOX_TILE_BASE + 15)  /* left end cap */
-/* Right cap = HDR_END with the BG hflip bit (0x40): hardcoded 175,
- * because tcc/816-opt folded `HDR_END | 0x40` back to 111 (Dec 21). */
-#define HDR_END_R   175
+#define BOX_D0      (BOX_TILE_BASE + 9)   /* dither level 0 (~12% idx 6) */
+#define BOX_D1      (BOX_TILE_BASE + 10)  /* dither level 1 (~31%) */
+#define PIP_TILE    (BOX_TILE_BASE + 11)  /* forest health pip (gen_ui_tiles) */
+#define HDR_TOP     (BOX_TILE_BASE + 12)  /* wood header top edge */
+#define HDR_FILL    (BOX_TILE_BASE + 13)  /* wood header body */
+#define HDR_BOT     (BOX_TILE_BASE + 14)  /* wood header bottom edge */
+#define HDR_FILL_B  (BOX_TILE_BASE + 15)  /* seam variant (dark right edge) */
+#define HDR_FILL_C  (BOX_TILE_BASE + 16)  /* darker grain variant */
+#define HDR_END     (BOX_TILE_BASE + 17)  /* left end cap */
+/* Right cap = HDR_END with the BG hflip bit (0x40): hardcoded 323,
+ * because tcc/816-opt folded `HDR_END | 0x40` back to HDR_END (Dec 21). */
+#define HDR_END_R   385
 
-/* Gradient dither for panel fills: a 4x4 Bayer threshold whose density
- * grows from ~25% (top row) to ~75% (bottom row), so the navy field
- * reads as a subtle vertical gradient instead of flat blue. rr is the
- * row inside the panel rect, cc the column, h the rect height. */
+/* Pixel-level dither for panel fills. The fill is a 4-step gradient
+ * (D0 ~15% idx 6 at the top row to D3 ~75% at the bottom row), but
+ * each level is itself a Bayer-speckled 8x8 tile (gen_ui_tiles.py
+ * dither_design), so the dither is per-pixel, not 8x8 macroblocks.
+ * rr is the row inside the panel rect, h the rect height; cc is
+ * unused (the tile's internal pattern carries the horizontal
+ * variation). */
 static u16 dither_tile(u8 rr, u8 cc, u8 h)
 {
-    static const u8 bayer[16] = {
-        0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
-    };
-    /* Density is on the Bayer scale 0..16: 3 (~19%) at the top row,
-     * 7 (~44%) at the bottom row - a faint speckle gradient, not a
-     * checkerboard. (The old 64..179 range exceeded every Bayer
-     * value 0..15, so `bayer < density` was always true and every
-     * fill cell was BOX_FILL2 - no dither at all.) */
-    u8 density = (h > 1) ? (u8)(3 + (u16)(rr * 4) / (h - 1)) : 3;
-    return (bayer[(rr & 3) * 4 + (cc & 3)] < density) ? BOX_FILL2 : BOX_FILL;
+    u8 level;
+    (void)cc;
+    level = (h > 2) ? (u8)((u16)rr * 2 / (h - 1)) : 0;
+    return (level == 0) ? BOX_D0 : BOX_D1;
 }
 
 /* Copy the finished RAM tilemap to the visible VRAM tilemap.
@@ -1346,10 +1349,11 @@ static void text_commit(void)
  * Encode: (b << 10) | (g << 5) | r, channels 0-31. */
 static const u16 text_pal_ext[16] = {
     0x0000, 0x5862, 0x7FFF, 0x6A08,
-    0x63DC, 0x19E5, 0x5C83, 0x156A,   /* 6 = dither shade (one step
+    0x63DC, 0x19E5, 0x5C83, 0x1594,   /* 6 = dither shade (one step
                                        * lighter than idx 1: r3 g4 b23);
-                                       * 7 wood_mid (r18 g11 b5) */
-    0x0CCA, 0x267C, 0x1DF7, 0x0866,   /* 8 wood_dark, 9 wood_hi,
+                                       * 7 wood_mid (r20 g12 b5) */
+    0x0CF4, 0x224C, 0x2688, 0x0888,   /* 8 wood_dark (r12 g7 b3),
+                                       * 9 wood_hi (r28 g17 b8),
                                        * 10 wood_streak, 11 wood_knot */
     0x0000, 0x0000, 0x0000, 0x0000
 };
@@ -1434,10 +1438,17 @@ static u8 goodnight_gfx_loaded = 0;
  * follow-up: corruption on SuperZSNES, clean on snes9x headless).
  * Here every transfer is bracketed by WaitForVBlank() so no $43xx /
  * $2116 / $2121 register is touched while a DMA is pending. */
-static void dma7_vram(const u8 *src, u16 addr, u16 size)
+/* Offset variant: the plant sheet's 32 KB halves can be packed
+ * mid-bank by wlalink, so a link-time `symbol + 20480` in a pointer
+ * table overflows 16 bits (.dw result 0x106E0, Dec 21). Adding the
+ * offset here - with an explicit bank carry when the 16-bit address
+ * wraps - is always safe. */
+static void dma7_vram_off(const u8 *base, u16 off, u16 addr, u16 size)
 {
     dmaMemory dm;
-    dm.mem.p = (void *)src;
+    dm.mem.p = (void *)base;
+    dm.mem.c.addr = (u16)(dm.mem.c.addr + off);
+    if (dm.mem.c.addr < off) dm.mem.c.bank++;
     /* Double-wait on both ends: a single WaitForVBlank can return
      * instantly on a stale NMI flag, reprogramming $43xx/$2116 while
      * the previous transfer is still pending (the second sprite in a
@@ -1455,6 +1466,11 @@ static void dma7_vram(const u8 *src, u16 addr, u16 size)
     REG_MDMAEN = HDMA_CHANNEL7;
     WaitForVBlank();
     WaitForVBlank();
+}
+
+static void dma7_vram(const u8 *src, u16 addr, u16 size)
+{
+    dma7_vram_off(src, 0, addr, size);
 }
 
 static void dma7_cgram(const u8 *src, u8 addr, u16 size)
@@ -1484,23 +1500,26 @@ static void obj_set_upload(const u8 *til, u16 til_size,
 }
 
 /* Plant sheet is 32x32 sprites (256x128, sprite-contiguous .pic via
- * repack_plant32.py): 32 sprites x 16 tiles = 16 KB, which does not fit
- * the 0x0800-0x1000 window disjoint from BG art. So the sheet lives in
- * ROM and only the distinct sprites a screen actually shows are DMA'd
- * into the 8-slot window at VRAM_SPRITE_TILES (slot s = 16 tiles at
- * word 0x0800 + s*0x200). plant_gfx_load() uploads only palette+OBSEL
- * (OBJ_SIZE16_L32: LARGE = 32x32); plant_window_load() uploads tiles.
- * Both must run with the screen force-blanked (dma7_* bracket vblank). */
+ * repack_plant32.py): the hardware fetches a 32x32 sprite's 8x8
+ * subtile at (c, r) as tile base + c + 16*r, so one sprite spans 52
+ * tiles with a 64-tile pitch. The sheet lives in ROM and only the
+ * distinct sprites a screen actually shows are DMA'd into the
+ * 4-slot window at VRAM_SPRITE_TILES (slot s = 64 tiles at word
+ * 0x0800 + s*0x80, filling exactly 0x0800-0x1000). No screen shows
+ * more than 4 distinct (family, stage) sprites. plant_gfx_load()
+ * uploads only palette+OBSEL (OBJ_SIZE16_L32: LARGE = 32x32);
+ * plant_window_load() uploads tiles. Both must run with the screen
+ * force-blanked (dma7_* bracket vblank). */
 #ifdef HAVE_PLANT_SHEET
-#define PLANT_WIN_SLOTS 8
+#define PLANT_WIN_SLOTS 4
 static u8 plant_win_idx[PLANT_WIN_SLOTS];
 static u8 plant_win_n = 0;
 
 static void plant_gfx_load(void)
 {
     if (plant_gfx_loaded) return;
-    dma7_cgram(&plant_stages_pal, 128,
-               (u16)(&plant_stages_palend - &plant_stages_pal));
+    dma7_cgram(&plant_stages_a_pal, 128,
+               (u16)(&plant_stages_a_palend - &plant_stages_a_pal));
     REG_OBSEL = OBJ_SIZE16_L32 | (u8)(VRAM_SPRITE_TILES >> 13);
     plant_gfx_loaded = 1;
     forest_gfx_loaded = 0;  /* plant palette just replaced the forest set */
@@ -1512,30 +1531,13 @@ static void plant_gfx_load(void)
  * (src += 512) corrupted the bank byte on the second iteration
  * (measured Dec 20: bank FF -> zero VRAM), so both addresses come
  * from tables the linker fills in. */
-static const u8 * const plant_src_tab[32] = {
-    &plant_stages_til + 0,    &plant_stages_til + 512,
-    &plant_stages_til + 1024, &plant_stages_til + 1536,
-    &plant_stages_til + 2048, &plant_stages_til + 2560,
-    &plant_stages_til + 3072, &plant_stages_til + 3584,
-    &plant_stages_til + 4096, &plant_stages_til + 4608,
-    &plant_stages_til + 5120, &plant_stages_til + 5632,
-    &plant_stages_til + 6144, &plant_stages_til + 6656,
-    &plant_stages_til + 7168, &plant_stages_til + 7680,
-    &plant_stages_til + 8192, &plant_stages_til + 8704,
-    &plant_stages_til + 9216, &plant_stages_til + 9728,
-    &plant_stages_til + 10240, &plant_stages_til + 10752,
-    &plant_stages_til + 11264, &plant_stages_til + 11776,
-    &plant_stages_til + 12288, &plant_stages_til + 12800,
-    &plant_stages_til + 13312, &plant_stages_til + 13824,
-    &plant_stages_til + 14336, &plant_stages_til + 14848,
-    &plant_stages_til + 15360, &plant_stages_til + 15872
+/* Source stride is 2048 bytes (64 tiles) per sprite within each
+ * 16-sprite half; offsets are applied at runtime (dma7_vram_off)
+ * so no link-time symbol+offset can overflow 16 bits. */
+static const u8 * const plant_base_tab[2] = {
+    &plant_stages_a_til, &plant_stages_b_til
 };
-/* Stride is 0x100 WORDS (512 bytes = 16 tiles), not 0x200: the
- * 8-slot window is exactly words 0x0800-0x1000. The 0x200 stride
- * wrote slot 1 to word 0x0A00 while OAM pointed at 0x0900 (Dec 20). */
-static const u16 plant_dst_tab[8] = {
-    0x0800, 0x0900, 0x0A00, 0x0B00, 0x0C00, 0x0D00, 0x0E00, 0x0F00
-};
+static const u16 plant_dst_tab[4] = { 0x0800, 0x0880, 0x0900, 0x0980 };
 
 /* Upload distinct sheet indices idxs[0..n-1] (n <= PLANT_WIN_SLOTS)
  * into window slots 0..n-1. No-op when the window already holds exactly
@@ -1552,7 +1554,8 @@ static void plant_window_load(const u8 *idxs, u8 n)
     }
     for (i = 0; i < n; i++)
     {
-        dma7_vram(plant_src_tab[idxs[i]], plant_dst_tab[i], 512);
+        dma7_vram_off(plant_base_tab[idxs[i] >> 4],
+                (u16)((idxs[i] & 15) * 2048), plant_dst_tab[i], 1024);
         plant_win_idx[i] = idxs[i];
     }
     plant_win_n = n;
@@ -1725,9 +1728,8 @@ static const char *family_name[8] = {
 
 /* SPEC 6: species/stage -> sprite tile offset. Sheet index = family*4 +
  * stage (0 leaf cutting in a glass jar, 1 sprout, 2 young, 3 bloom).
- * The repacked 32x32 .pic is sprite-contiguous (16 tiles per sprite),
- * and the window loader uploads distinct indices into 16-tile slots at
- * VRAM_SPRITE_TILES, so the offset is SPRITE_TILE_BASE + 16*slot. */
+ * The window loader uploads distinct indices into 64-tile slots at
+ * VRAM_SPRITE_TILES, so the offset is SPRITE_TILE_BASE + 64*slot. */
 static u16 plant_gfx_offset(u8 species, u8 stage)
 {
 #ifdef HAVE_PLANT_SHEET
@@ -1740,7 +1742,7 @@ static u16 plant_gfx_offset(u8 species, u8 stage)
     idx = (u8)(fam * 4 + stage);
     for (i = 0; i < plant_win_n; i++)
         if (plant_win_idx[i] == idx)
-            return (u16)(SPRITE_TILE_BASE + 16 * i);
+            return (u16)(SPRITE_TILE_BASE + 64 * i);
     return SPRITE_TILE_BASE;   /* not window-loaded; should not happen */
 #else
     (void)species;
@@ -2222,7 +2224,11 @@ static void hub_main_update(void)
             for (cx = 4; cx <= 27; cx++)
             {
                 hmap[cx] = HDR_TOP;
-                hmap[32 + cx] = ((cx % 6) == 3) ? HDR_FILL_B : HDR_FILL;
+                /* Three plank tones: HDR_FILL, HDR_FILL_C (darker
+                 * grain), HDR_FILL_B (board seam on the right edge)
+                 * - boards read as separate planks, not one field. */
+                hmap[32 + cx] = ((cx % 3) == 2) ? HDR_FILL_B :
+                                ((cx % 3) == 1) ? HDR_FILL_C : HDR_FILL;
                 hmap[64 + cx] = HDR_BOT;
             }
             hmap[3] = HDR_END;          hmap[32 + 3] = HDR_END;
@@ -2263,16 +2269,26 @@ static void hub_main_update(void)
         }
         consoleDrawText(2, 26, "A: select   L/R: travel");   /* row 27 = panel border */
 
-        /* Location reveal banner (SPEC 5) */
+        /* Location reveal banner (SPEC 5): directly below the wood
+         * header (rows 0-2), name only - no dashes, one interior
+         * line (h=3), or two when an unlock is announced. Centered
+         * in the 26-wide panel (interior cols 4..27). */
         if (reveal_timer > 0)
         {
-            text_panel(3, 8, 24, 6);
-            consoleDrawText(6, 9, "---------");
-            consoleDrawText(4, 10, (char *)location_name[reveal_loc]);
-            if (reveal_new) {
-                consoleDrawText(4, 11, "New location unlocked!");
+            const char *nm = (const char *)location_name[reveal_loc];
+            u8 nl = (u8)strlen(nm);
+            u8 tx = (u8)(4 + (24 - nl) / 2);
+            if (reveal_new)
+            {
+                text_panel(3, 3, 26, 4);
+                consoleDrawText(tx, 4, (char *)nm);
+                consoleDrawText(4, 5, "New location unlocked!");
             }
-            consoleDrawText(6, 12, "---------");
+            else
+            {
+                text_panel(3, 3, 26, 3);
+                consoleDrawText(tx, 4, (char *)nm);
+            }
         }
     }
 
@@ -2945,22 +2961,12 @@ static void shop_render(void)
     u8 i;
     u8 it;
 
-    /* Merchant stand-in: succulent sprite on the left
-     * (no merchant NPC art yet - see SPEC 3) */
+    /* No merchant sprite: the plant stand-in at (16, 72) overlapped
+     * the item-detail panel (OBJ priority 3 draws above the text
+     * layer). Panels own the whole screen; merchant NPC art can come
+     * back when it fits a dedicated area (see SPEC 3). */
     clear_oam();
-#ifdef HAVE_PLANT_SHEET
-    {
-        u8 idx = (u8)(species_family[0] * 4 + 0);
-        plant_window_load(&idx, 1);
-    }
-    oamSet(0, 16, 72, 3, 0, 0, plant_gfx_offset(0, 0), 0);
-    oamSetEx(0, OBJ_LARGE, OBJ_SHOW);
-#else
-    plant_gfx_load();
-    oamSet(0, 16, 88, 3, 0, 0, plant_gfx_offset(0, 0), 0);
-    oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
-#endif
-    for (i = 1; i < 8; i++)
+    for (i = 0; i < 8; i++)
     {
         oamSet(i * 4, 255, 255, 0, 0, 0, 0, 0);
         oamSetEx(i * 4, OBJ_SMALL, OBJ_HIDE);

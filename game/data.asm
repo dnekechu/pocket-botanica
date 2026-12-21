@@ -51,8 +51,31 @@
 .include "res/greenhouse_bg_data.as"
 .ends
 
-; 32x32 plant sheet is 16 KB - its own bank (was in .rodata_misc until
-; the 16px -> 32px upscale overflowed bank 0).
-.section ".rodata_plants" superfree
-.include "res/plant_stages_data.as"
+; 32x32 plant sheets: 64 tiles per sprite (hardware row stride 16),
+; so each 16-sprite half is exactly 32 KB - one bank each. The .pic
+; is included directly (not via the gfx4snes _data.as, whose .pal
+; would push the section 32 bytes over the bank); palettes get
+; their own tiny sections.
+.section ".rodata_plants_a" superfree
+plant_stages_a_til:
+.incbin "res/plant_stages_a.pic"
+plant_stages_a_tilend:
+.ends
+
+.section ".rodata_plants_a_pal" superfree
+plant_stages_a_pal:
+.incbin "res/plant_stages_a.pal"
+plant_stages_a_palend:
+.ends
+
+.section ".rodata_plants_b" superfree
+plant_stages_b_til:
+.incbin "res/plant_stages_b.pic"
+plant_stages_b_tilend:
+.ends
+
+.section ".rodata_plants_b_pal" superfree
+plant_stages_b_pal:
+.incbin "res/plant_stages_b.pal"
+plant_stages_b_palend:
 .ends
