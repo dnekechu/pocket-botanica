@@ -375,3 +375,15 @@ ui_wood.inc: top 32 + mid 8 + bot 32 tiles). HAVE_WOOD_TILES gated
 (VRAM 0x6C00, bases 448/480/488); fallback = programmatic HDR_*.
 Pipeline validated with a synthetic texture (textmap rows use
 texture tiles, caps intact); awaiting human comfy run.
+
+## Dec 21 — Comfy wood plank live (ui_wood_plank.json, seed 20260006)
+Human ran the job (artwork_source/wood_plank.png md5
+4225ecd464af5401ba53ca0e3b725af7, 1152x96). build_wood_tiles.py
+first pass collapsed to 3 shades and speckled green: palette decode
+error - text_pal_ext idx 9/10 are greens (leaf accents), only 7/8/11
+are browns. Fixed quantizer to {7,8,11} + Bayer dither, and
+header_font_tiles glyph backing 9/10 -> 7/8 (green fringe around
+letters). Headless: wood VRAM byte-exact vs ui_wood.inc, green px in
+header 183 -> 43 (caps only). ROM md5 3fd3558945fb79db2001ea38b68566c9.
+Note: headless framebuffer dump drops the top scanline (y=6 shows
+tile row 7) - harness artifact, not a game offset; no scroll set.

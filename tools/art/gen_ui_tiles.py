@@ -188,10 +188,13 @@ HEADER_CHARSET = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:."
 
 def header_font_tiles(mask):
     """39 tiles x 32 B, 4bpp, white ink (idx 2) over a grainy wood
-    backing: highlight top row (9), shadow bottom row (8), grain dips
-    (8) and light streaks (10) patterned per glyph so the text row
-    reads as plank, not flat field. Space stays all-zero (transparent)
-    so hub_main_update keeps the HDR_FILL plank tile for spaces."""
+    backing: shadow bottom row (8), grain dips (8), knot (11),
+    patterned per glyph so the text row reads as plank, not flat
+    field. Only brown indices 7/8/11 are used: text_pal_ext idx 9
+    and 10 decode to greens (leaf accents), which speckled the
+    glyph backing green (Dec 21). Space stays all-zero
+    (transparent) so hub_main_update keeps the HDR_FILL plank tile
+    for spaces."""
     tiles = []
     for gi, ch in enumerate(HEADER_CHARSET):
         if ch == " ":
@@ -207,17 +210,17 @@ def header_font_tiles(mask):
                 if cell[row, x]:
                     line.append(2)
                 elif row == 0:
-                    line.append(9)
+                    line.append(7)
                 elif row == 7:
                     line.append(8)
                 elif row in (2, 5) and (x + gi * 2) % 4 == 0:
                     line.append(8)
                 elif row in (3, 6) and (x * 3 + gi) % 7 == 0:
-                    line.append(10)
+                    line.append(8)
                 elif row == 4 and x == 3 and gi % 3 == 0:
                     line.append(11)                  # knot
                 elif row == 1 and (x + gi) % 5 == 0:
-                    line.append(10)                  # light streak
+                    line.append(8)                   # grain dip
                 elif row == 6 and (x * 2 + gi) % 5 == 0:
                     line.append(8)                   # dark dip
                 else:

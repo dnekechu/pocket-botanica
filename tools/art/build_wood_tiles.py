@@ -24,17 +24,37 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SRC = os.path.join(ROOT, "artwork_source", "wood_plank.png")
 OUT = os.path.join(ROOT, "game", "res", "ui_wood.inc")
 
-# Text-palette wood colors (SNES RGB555 decoded x8): index -> (r, g, b).
+# Text-palette wood colors, decoded from text_pal_ext in game/src/main.c
+# (SNES CGRAM format xBBBBB_GGGGG_RRRRR, channels 0-31, x8). Only 7/8/11
+# are browns: idx 9 and 10 decode to greens (leaf accents used by the
+# programmatic HDR tiles), so quantizing toward them speckles the
+# plank with green (Dec 21).
 WOOD = {
-    7: (160, 96, 40),    # wood_mid
-    8: (96, 56, 24),     # wood_dark
-    9: (224, 136, 64),   # wood_hi
-    10: (192, 152, 72),  # wood_streak
-    11: (64, 32, 16),    # wood_knot
+    7: (160, 96, 40),    # wood_mid  (0x1594: r20 g12 b5)
+    8: (96, 56, 24),     # wood_dark (0x0CF4: r12 g7  b3)
+    11: (64, 32, 16),    # wood_knot (0x0888: r8  g4  b2)
 }
 
 
-def nearest(px):
+# 8x8 Bayer matrix (0-63): ordered dither so mid-tones split between
+# adjacent wood shades instead of collapsing to one flat color - the
+# generated texture is low-contrast, and plain nearest-color
+# quantization left only 3 of 5 shades in use (Dec 21).
+BAYER8 = [
+    [0, 32, 8, 40, 2, 34, 10, 42],
+    [48, 16, 56, 24, 50, 18, 58, 26],
+    [12, 44, 4, 36, 14, 46, 6, 38],
+    [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41],
+    [51, 19, 59, 27, 49, 17, 57, 25],
+    [15, 47, 7, 39, 13, 45, 5, 37],
+    [63, 31, 55, 23, 61, 29, 53, 21],
+]
+
+
+def nearest(px, x=0, y=0):
+    off = (BAYER8[y & 7][x & 7] - 32) * 1.2
+    px = tuple(a + off for a in px)
     return min(WOOD, key=lambda i: sum((a - b) ** 2 for a, b in zip(px, WOOD[i])))
 
 
@@ -50,16 +70,17 @@ def emit(name, tiles):
 
 def main():
     im = Image.open(SRC).convert("RGB")
-    small = im.resize((256, 24), Image.BOX)  # area average, not nearest
-    # split into 32x3 tiles of palette indices
+    small = im.resize((256, 24), Image.LANCZOS)
+    # split into 32x3 tiles of palette indices (Bayer-dithered)
     def tile(tx, ty):
-        return [[nearest(small.getpixel((tx * 8 + x, ty * 8 + y)))
+        return [[nearest(small.getpixel((tx * 8 + x, ty * 8 + y)),
+                         tx * 8 + x, ty * 8 + y)
                  for x in range(8)] for y in range(8)]
 
     top = [pack_tile4(tile(tx, 0)) for tx in range(32)]
     mid = [pack_tile4(tile(tx, 1)) for tx in range(8)]
     bot = [pack_tile4(tile(tx, 2)) for tx in range(32)]
-    used = {nearest(small.getpixel((x, y))) for x in range(256) for y in range(24)}
+    used = {nearest(small.getpixel((x, y)), x, y) for x in range(256) for y in range(24)}
     assert used <= set(WOOD), f"unexpected indices {used - set(WOOD)}"
     assert len(used) >= 3, f"texture too flat: only {used}"
     with open(OUT, "w") as f:
