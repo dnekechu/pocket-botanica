@@ -1,0 +1,24 @@
+# Boot -> new game -> hub -> Shop (DOWN x2, A) -> dump list -> A buy
+# first item -> dump result -> DOWN -> A buy second -> dump -> B back.
+120 A
+124
+180 A
+184
+240 DOWN
+244
+280 DOWN
+284
+320 A
+324
+420 DUMP=/tmp/opencode/shop_list.raw
+480 A
+484
+560 DUMP=/tmp/opencode/shop_bought.raw
+620 DOWN
+624
+680 A
+684
+760 DUMP=/tmp/opencode/shop_bought2.raw
+820 B
+824
+900 DUMP=/tmp/opencode/shop_back.raw

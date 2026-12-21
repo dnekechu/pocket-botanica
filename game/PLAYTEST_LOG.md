@@ -268,3 +268,22 @@ plant_stages.pic (16384 B) in ROM at 0x30000; headless four_slots
 WINDOWSILL/BASEMENT"), catalog page 1 (stage sprites 8-11), forest_twice
 (second visit clean), water_anim prompt. Pending: user emulator
 review; #30 device review; v2 pot-baked diffusion (human).
+
+## Dec 21 — playtest sweep on 32x32 build (f762cd5)
+
+- water_timeline: droplet fall/splash over 32px plants, "Watered
+  2 plants!" result renders (ISSUES #25 still fixed).
+- New tools/harness/scenes/sleep.script: Goodnight banner over
+  cabin; morning "Day 2 / A or START: wake up" white in the black
+  letterbox below the cabin, banner persists; wake -> clean title.
+- New tools/harness/scenes/shop.script: buy x2 deducts dew
+  (10->9->8), B returns to hub. Item list uses 4-char species
+  codes by design (full name in detail panel) - not a bug.
+- New tools/harness/scenes/catalog2.script: BUG FOUND - fresh
+  save showed Found: 0/40 and starter species 8 (Echeveria)
+  undiscovered. Root cause: discover_species() only fired on
+  seed planting in Arrange; new_save() never marked starter
+  plants 1/8. Fixed: discover_species(1)/(8) in new_save() +
+  sanitize_save() marks every planted species (heals old saves).
+  Re-verified: Found: 2/40, Echeveria 4 stages render.
+- forest_pip: pips decrement, stump renders correctly.

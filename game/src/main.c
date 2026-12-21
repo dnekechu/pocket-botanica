@@ -843,6 +843,9 @@ static void sanitize_save(void)
     {
         if (save->plants[i] >= NUM_SPECIES) save->plants[i] = 0;
         if (save->stages[i] > 3) save->stages[i] = 3;
+        /* Heal saves written before starter/planted species were marked
+         * discovered (discover_species was Arrange-seed-only). */
+        if (save->plants[i] != 0) discover_species(save->plants[i]);
     }
 }
 
@@ -904,6 +907,8 @@ static void new_save(void)
     save->stages[offset + 0] = 0;
     save->plants[offset + 1] = 8;      /* Echeveria */
     save->stages[offset + 1] = 0;
+    discover_species(1);               /* starter plants are discovered */
+    discover_species(8);
 
     save->seed_stock[1] = 3;
     save->seed_stock[8] = 3;

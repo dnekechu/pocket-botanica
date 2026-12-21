@@ -1,0 +1,23 @@
+# Sleep -> Goodnight banner over cabin -> Day 2 morning (text in black
+# letterbox rows 22/24, banner persists) -> A wakes to title.
+120 A
+124
+180 A
+184
+240 DOWN
+244
+280 DOWN
+284
+320 DOWN
+324
+360 DOWN
+364
+400 DOWN
+404
+440 A
+444
+540 DUMP=/tmp/opencode/sleep_goodnight.raw
+700 DUMP=/tmp/opencode/sleep_morning.raw
+760 A
+764
+900 DUMP=/tmp/opencode/sleep_title.raw
