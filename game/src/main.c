@@ -102,6 +102,14 @@ extern char SOUNDBANK__;
 #define VRAM_TITLE_TILES   0x1000
 #define VRAM_ART_TILES     0x1000   /* time-shared with the title region (see above) */
 #define VRAM_FONT_TILES    0x5000
+/* Wood-backed header glyphs (39 tiles, ui_font_wood_bin): words
+ * 0x6000-0x6270, in the free gap between the text map (0x5800-0x5FFF)
+ * and the art map (0x6800). Must be at/above the BG1 tile base
+ * (0x5000, bgSetGfxPtr): a tile at 0x4800 is unreachable from the text
+ * layer (negative tile index) - glyphs fetched from wrong VRAM (Dec 20).
+ * Text-layer tile index = VRAM_HEADER_FONT_IDX + charset index. */
+#define VRAM_HEADER_FONT_TILES 0x6000
+#define VRAM_HEADER_FONT_IDX   ((VRAM_HEADER_FONT_TILES - VRAM_FONT_TILES) / 16)
 /* Panel tiles live in the text tilemap itself (tile indices 96..105, see
  * BOX_TILE_BASE), DMA'd to VRAM_BOX_TILES. The text layer fetches 4bpp
  * 32-byte tiles (TileShift=5), and ui_font_bin/ui_box_tiles are generated
@@ -201,6 +209,11 @@ static const char *location_name[NUM_LOCATIONS] = {
     "The Greenhouse"
 };
 
+/* Short names for the one-row wood header banner (hub main). */
+static const char *loc_short[NUM_LOCATIONS] = {
+    "WINDOWSILL", "OFFICE", "PATIO", "BASEMENT", "GREENHOUSE"
+};
+
 /* Species names */
 static const char *species_name[NUM_SPECIES] = {
     "Aloe", "Barrel Cactus", "Bird's Nest", "Blue Star", "Burro's Tail",
@@ -269,14 +282,16 @@ static const char *stage_text[4] = { "Leaf", "Sprout", "Young", "Bloom" };
  * background. Windowsill: tabletop wood widens from x 34..202 at the
  * back edge to ~4..241 at the front; a single row centered in the
  * visible strip (y 124..152, menu panel covers below) sits at y=138.
- * Basement: tray spans x 43..213 (front edge 53..204 at y=118) with
- * the plank at y 121..129; centers span the tray at y=120. Locations
- * without art yet use the Windowsill geometry. */
+ * Basement: tray interior spans x 43..213 between the wood posts, with
+ * the front plank lip at y 121..129. 32px sprites sit with their pot
+ * base at y=112 (on the tray surface, clear of the lip) and centers
+ * {70,108,148,186} (spacing 40, centered on x=128). Locations without
+ * art yet use the Windowsill geometry. */
 static const s16 loc_slot_x[NUM_LOCATIONS][4] = {
     { 50, 96, 142, 188 }, { 50, 96, 142, 188 }, { 50, 96, 142, 188 },
-    { 64, 107, 149, 192 }, { 50, 96, 142, 188 }
+    { 70, 108, 148, 186 }, { 50, 96, 142, 188 }
 };
-static const s16 loc_slot_y[NUM_LOCATIONS] = { 138, 138, 138, 120, 138 };
+static const s16 loc_slot_y[NUM_LOCATIONS] = { 138, 138, 138, 112, 138 };
 
 static s16 loc_slot_x_at(u8 loc, u8 col)
 {
@@ -490,8 +505,17 @@ static u8 forest_substate = 0;
 static u8 hub_dirty = 1;
 
 /* Bug 3 fix: sprite gfx uploaded once, not per-plant / per-frame */
-static u8 plant_gfx_loaded = 0;
+static u8 plant_gfx_loaded = 0;   /* plant palette + OBSEL uploaded */
+static u8 plant_win_valid = 0;    /* plant_win_idx[] mirrors VRAM window */
 static u8 drop_gfx_loaded = 0;
+
+/* Any competing OBJ set upload clobbers the plant window: drop both
+ * flags so the next plant draw re-uploads palette and tiles. */
+static void plant_invalidate(void)
+{
+    plant_gfx_loaded = 0;
+    plant_win_valid = 0;
+}
 
 /* Hub sprite paging: 8 OAM plant slots per page; locations with >8 slots
  * page with the D-pad (L/R shoulders still travel). */
@@ -586,6 +610,31 @@ static void str_append_u8(char *buf, u8 val)
     do { tmp[n++] = (char)('0' + (val % 10)); val /= 10; } while (val);
     while (n) { buf[len++] = tmp[--n]; }
     buf[len] = 0;
+}
+
+/* Append an unsigned decimal at dst (not NUL-terminated); returns the
+ * number of digits written. */
+static u8 append_u16(char *dst, u16 val)
+{
+    char tmp[6];
+    u8 n = 0;
+    u8 cnt;
+    do { tmp[n++] = (char)('0' + (val % 10)); val /= 10; } while (val);
+    cnt = n;
+    while (n) *dst++ = tmp[--n];
+    return cnt;
+}
+
+/* Index into ui_font_wood_bin's charset " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:."
+ * (gen_ui_tiles.py HEADER_CHARSET), or 0xFF for a char not in the set. */
+static u8 header_char_index(u8 ch)
+{
+    if (ch == ' ') return 0;
+    if (ch >= '0' && ch <= '9') return (u8)(1 + ch - '0');
+    if (ch >= 'A' && ch <= 'Z') return (u8)(11 + ch - 'A');
+    if (ch == ':') return 37;
+    if (ch == '.') return 38;
+    return 0xFF;
 }
 
 static void str_copy(char *dst, const char *src)
@@ -1083,7 +1132,8 @@ static void text_overlay(void)
 }
 
 /* Box tile indices are text-layer-relative; ui_box_tiles[] order (generated)
- * is FILL, TOP, BOT, LEFT, RIGHT, CTL, CTR, CBL, CBR at BOX_TILE_BASE..+8. */
+ * is FILL, TOP, BOT, LEFT, RIGHT, CTL, CTR, CBL, CBR, FILL2, PIP,
+ * HDR_TOP, HDR_FILL, HDR_BOT at BOX_TILE_BASE..+15. */
 #define BOX_FILL    (BOX_TILE_BASE + 0)
 #define BOX_TOP     (BOX_TILE_BASE + 1)
 #define BOX_BOT     (BOX_TILE_BASE + 2)
@@ -1093,7 +1143,24 @@ static void text_overlay(void)
 #define BOX_CTR     (BOX_TILE_BASE + 6)
 #define BOX_CBL     (BOX_TILE_BASE + 7)
 #define BOX_CBR     (BOX_TILE_BASE + 8)
-#define PIP_TILE    (BOX_TILE_BASE + 9)   /* forest health pip (gen_ui_tiles) */
+#define BOX_FILL2   (BOX_TILE_BASE + 9)   /* lighter navy, dither shade */
+#define PIP_TILE    (BOX_TILE_BASE + 10)  /* forest health pip (gen_ui_tiles) */
+#define HDR_TOP     (BOX_TILE_BASE + 11)  /* wood header top edge */
+#define HDR_FILL    (BOX_TILE_BASE + 12)  /* wood header body */
+#define HDR_BOT     (BOX_TILE_BASE + 13)  /* wood header bottom edge */
+
+/* Gradient dither for panel fills: a 4x4 Bayer threshold whose density
+ * grows from ~25% (top row) to ~75% (bottom row), so the navy field
+ * reads as a subtle vertical gradient instead of flat blue. rr is the
+ * row inside the panel rect, cc the column, h the rect height. */
+static u16 dither_tile(u8 rr, u8 cc, u8 h)
+{
+    static const u8 bayer[16] = {
+        0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
+    };
+    u8 density = (u8)(64 + (u16)((rr + 1) * 128) / (h + 1));
+    return (bayer[(rr & 3) * 4 + (cc & 3)] < density) ? BOX_FILL2 : BOX_FILL;
+}
 
 /* Copy the finished RAM tilemap to the visible VRAM tilemap.
  * Called immediately after WaitForVBlank(), i.e. at the start of vblank,
@@ -1182,7 +1249,7 @@ static void text_commit(void)
                     for (cc = 0; cc < w; cc++) {
                         cell = &map[(u16)(y + rr) * 32 + (x + cc)];
                         if ((*cell & 0x1FFF) == 0)
-                            *cell = BOX_FILL;
+                            *cell = dither_tile(rr, cc, h);
                     }
             }
         }
@@ -1225,10 +1292,12 @@ static void text_commit(void)
  * Encode: (b << 10) | (g << 5) | r, channels 0-31. */
 static const u16 text_pal_ext[16] = {
     0x0000, 0x5862, 0x7FFF, 0x6A08,
-    0x63DC, 0x19E5, 0x0000, 0x0000,
-    0x0000, 0x0000, 0x0000, 0x0000,
+    0x63DC, 0x19E5, 0x3D8A, 0x1551,   /* 7 wood_mid (red 17, green 10, blue 5) */
+    0x0CC9, 0x225C, 0x0000, 0x0000,   /* 8 wood_dark, 9 wood_hi (RGB555!) */
     0x0000, 0x0000, 0x0000, 0x0000
 };
+/* idx 6 = lighter navy (panel dither shade, near idx 1); 7/8/9 =
+ * wood_mid / wood_dark / wood_hi (header plank + wood-backed font). */
 
 
 
@@ -1258,7 +1327,7 @@ static void text_panel(u8 x, u8 y, u8 w, u8 h)
     for (r = 0; r < h; r++) {
         p = &map[(u16)((u16)y + r) * 32 + x];
         for (c = 0; c < w; c++)
-            *p++ = BOX_FILL;
+            *p++ = dither_tile(r, c, h);
     }
     /* top + bottom rows, corners included */
     row = &map[(u16)y * 32 + x];
@@ -1310,6 +1379,12 @@ static void dma7_vram(const u8 *src, u16 addr, u16 size)
 {
     dmaMemory dm;
     dm.mem.p = (void *)src;
+    /* Double-wait on both ends: a single WaitForVBlank can return
+     * instantly on a stale NMI flag, reprogramming $43xx/$2116 while
+     * the previous transfer is still pending (the second sprite in a
+     * plant_window_load burst then lands as zeros, measured on
+     * snes9x headless). First wait clears the stale flag. */
+    WaitForVBlank();
     WaitForVBlank();
     REG_VMADDLH = addr;
     REG_DAS7LH = size;
@@ -1320,12 +1395,14 @@ static void dma7_vram(const u8 *src, u16 addr, u16 size)
     REG_BBAD7 = 0x18;        /* $2118 VRAM gate */
     REG_MDMAEN = HDMA_CHANNEL7;
     WaitForVBlank();
+    WaitForVBlank();
 }
 
 static void dma7_cgram(const u8 *src, u8 addr, u16 size)
 {
     dmaMemory dm;
     dm.mem.p = (void *)src;
+    WaitForVBlank();
     WaitForVBlank();
     REG_CGADD = addr;
     REG_DAS7LH = size;
@@ -1334,6 +1411,7 @@ static void dma7_cgram(const u8 *src, u8 addr, u16 size)
     REG_DMAP7 = 0;           /* byte increment, fixed $2122 */
     REG_BBAD7 = 0x22;        /* $2122 CGRAM gate */
     REG_MDMAEN = HDMA_CHANNEL7;
+    WaitForVBlank();
     WaitForVBlank();
 }
 
@@ -1346,35 +1424,98 @@ static void obj_set_upload(const u8 *til, u16 til_size,
     REG_OBSEL = OBJ_SIZE16_L32 | (u8)(addr >> 13);
 }
 
-/* Bug 3 fix: sprite gfx set uploaded once (first use), not per plant.
- * Must be called with the screen force-blanked: the PPU ignores VRAM
- * writes during active display. */
+/* Plant sheet is 32x32 sprites (256x128, sprite-contiguous .pic via
+ * repack_plant32.py): 32 sprites x 16 tiles = 16 KB, which does not fit
+ * the 0x0800-0x1000 window disjoint from BG art. So the sheet lives in
+ * ROM and only the distinct sprites a screen actually shows are DMA'd
+ * into the 8-slot window at VRAM_SPRITE_TILES (slot s = 16 tiles at
+ * word 0x0800 + s*0x200). plant_gfx_load() uploads only palette+OBSEL
+ * (OBJ_SIZE16_L32: LARGE = 32x32); plant_window_load() uploads tiles.
+ * Both must run with the screen force-blanked (dma7_* bracket vblank). */
+#ifdef HAVE_PLANT_SHEET
+#define PLANT_WIN_SLOTS 8
+static u8 plant_win_idx[PLANT_WIN_SLOTS];
+static u8 plant_win_n = 0;
+
 static void plant_gfx_load(void)
 {
     if (plant_gfx_loaded) return;
-    /* Sprite tiles at VRAM 0x0800 (OAM tile 128), disjoint from the
-     * title/art/font tiles and both tilemaps. Sprite palette -> OBJ
-     * group 0 (CGRAM 128-143). */
-#ifdef HAVE_PLANT_SHEET
-    obj_set_upload(&plant_stages_til,
-                   (u16)(&plant_stages_tilend - &plant_stages_til),
-                   &plant_stages_pal,
-                   (u16)(&plant_stages_palend - &plant_stages_pal),
-                   0, VRAM_SPRITE_TILES);
+    dma7_cgram(&plant_stages_pal, 128,
+               (u16)(&plant_stages_palend - &plant_stages_pal));
+    REG_OBSEL = OBJ_SIZE16_L32 | (u8)(VRAM_SPRITE_TILES >> 13);
+    plant_gfx_loaded = 1;
+    forest_gfx_loaded = 0;  /* plant palette just replaced the forest set */
+    clearcut_gfx_loaded = 0;
+    goodnight_gfx_loaded = 0;
+}
+
+/* Linker-resolved source/destination tables: runtime pointer walks
+ * (src += 512) corrupted the bank byte on the second iteration
+ * (measured Dec 20: bank FF -> zero VRAM), so both addresses come
+ * from tables the linker fills in. */
+static const u8 * const plant_src_tab[32] = {
+    &plant_stages_til + 0,    &plant_stages_til + 512,
+    &plant_stages_til + 1024, &plant_stages_til + 1536,
+    &plant_stages_til + 2048, &plant_stages_til + 2560,
+    &plant_stages_til + 3072, &plant_stages_til + 3584,
+    &plant_stages_til + 4096, &plant_stages_til + 4608,
+    &plant_stages_til + 5120, &plant_stages_til + 5632,
+    &plant_stages_til + 6144, &plant_stages_til + 6656,
+    &plant_stages_til + 7168, &plant_stages_til + 7680,
+    &plant_stages_til + 8192, &plant_stages_til + 8704,
+    &plant_stages_til + 9216, &plant_stages_til + 9728,
+    &plant_stages_til + 10240, &plant_stages_til + 10752,
+    &plant_stages_til + 11264, &plant_stages_til + 11776,
+    &plant_stages_til + 12288, &plant_stages_til + 12800,
+    &plant_stages_til + 13312, &plant_stages_til + 13824,
+    &plant_stages_til + 14336, &plant_stages_til + 14848,
+    &plant_stages_til + 15360, &plant_stages_til + 15872
+};
+/* Stride is 0x100 WORDS (512 bytes = 16 tiles), not 0x200: the
+ * 8-slot window is exactly words 0x0800-0x1000. The 0x200 stride
+ * wrote slot 1 to word 0x0A00 while OAM pointed at 0x0900 (Dec 20). */
+static const u16 plant_dst_tab[8] = {
+    0x0800, 0x0900, 0x0A00, 0x0B00, 0x0C00, 0x0D00, 0x0E00, 0x0F00
+};
+
+/* Upload distinct sheet indices idxs[0..n-1] (n <= PLANT_WIN_SLOTS)
+ * into window slots 0..n-1. No-op when the window already holds exactly
+ * this set (hub/water redraw every frame). */
+static void plant_window_load(const u8 *idxs, u8 n)
+{
+    u8 i;
+    plant_gfx_load();
+    if (plant_win_valid && plant_win_n == n)
+    {
+        for (i = 0; i < n; i++)
+            if (plant_win_idx[i] != idxs[i]) break;
+        if (i == n) return;
+    }
+    for (i = 0; i < n; i++)
+    {
+        dma7_vram(plant_src_tab[idxs[i]], plant_dst_tab[i], 512);
+        plant_win_idx[i] = idxs[i];
+    }
+    plant_win_n = n;
+    plant_win_valid = 1;
+}
 #else
-    /* Fallback until the 32-sprite plant sheet is generated: every plant
-     * renders as succulent_01 (plant_gfx_offset returns SPRITE_TILE_BASE). */
+/* Fallback until the 32-sprite plant sheet is generated: every plant
+ * renders as succulent_01 (plant_gfx_offset returns SPRITE_TILE_BASE). */
+static void plant_gfx_load(void)
+{
+    if (plant_gfx_loaded) return;
     obj_set_upload(&succulent_01_til,
                    (u16)(&succulent_01_tilend - &succulent_01_til),
                    &succulent_01_pal,
                    (u16)(&succulent_01_palend - &succulent_01_pal),
                    0, VRAM_SPRITE_TILES);
-#endif
     plant_gfx_loaded = 1;
-    forest_gfx_loaded = 0;  /* plant set just replaced the forest set in VRAM */
+    forest_gfx_loaded = 0;
     clearcut_gfx_loaded = 0;
     goodnight_gfx_loaded = 0;
 }
+#endif
 
 #ifdef HAVE_DROPS_SHEET
 /* Water droplet/splash sheet: 2 sprites (drop, splash) at VRAM word 0x0000
@@ -1409,7 +1550,7 @@ static void forest_gfx_load(void)
                    (u16)(&forest_objs_palend - &forest_objs_pal),
                    0, VRAM_SPRITE_TILES);
     forest_gfx_loaded = 1;
-    plant_gfx_loaded = 0;  /* forest set just replaced the plant set in VRAM */
+    plant_invalidate();  /* forest set just replaced the plant set in VRAM */
     clearcut_gfx_loaded = 0;
     goodnight_gfx_loaded = 0;
 }
@@ -1439,7 +1580,7 @@ static void clearcut_gfx_load(void)
                (u16)(&clearcut_banner_palend - &clearcut_banner_pal));
     REG_OBSEL = OBJ_SIZE16_L32;
     clearcut_gfx_loaded = 1;
-    plant_gfx_loaded = 0;
+    plant_invalidate();
     forest_gfx_loaded = 0;
     drop_gfx_loaded = 0;
     goodnight_gfx_loaded = 0;
@@ -1481,7 +1622,7 @@ static void goodnight_gfx_load(void)
                (u16)(&goodnight_banner_palend - &goodnight_banner_pal));
     REG_OBSEL = OBJ_SIZE16_L32;
     goodnight_gfx_loaded = 1;
-    plant_gfx_loaded = 0;
+    plant_invalidate();
     forest_gfx_loaded = 0;
     drop_gfx_loaded = 0;
     clearcut_gfx_loaded = 0;
@@ -1524,23 +1665,25 @@ static const char *family_name[8] = {
 
 
 /* SPEC 6: species/stage -> sprite tile offset. Sheet index = family*4 +
- * stage (0 leaf cutting, 1 sprout, 2 young, 3 bloom); gfx4snes packs
- * sprite k of a 128x64 sheet into 8x8-tile slots 2*(k%8), 2*(k%8)+1 (top
- * strips) and 16+2*(k%8), 17+2*(k%8) (bottom strips), so the first tile
- * of sprite k is SPRITE_TILE_BASE + 2*(k%8) + 32*(k/8) (max 238 < 256). */
+ * stage (0 leaf cutting in a glass jar, 1 sprout, 2 young, 3 bloom).
+ * The repacked 32x32 .pic is sprite-contiguous (16 tiles per sprite),
+ * and the window loader uploads distinct indices into 16-tile slots at
+ * VRAM_SPRITE_TILES, so the offset is SPRITE_TILE_BASE + 16*slot. */
 static u16 plant_gfx_offset(u8 species, u8 stage)
 {
+#ifdef HAVE_PLANT_SHEET
     u8 fam;
     u8 idx;
-
-#ifdef HAVE_PLANT_SHEET
+    u8 i;
     if (species >= NUM_SPECIES) species = 0;
     if (stage > 3) stage = 3;
     fam = species_family[species];
     idx = (u8)(fam * 4 + stage);
-    return (u16)(SPRITE_TILE_BASE + 2 * (idx % 8) + 32 * (idx / 8));
+    for (i = 0; i < plant_win_n; i++)
+        if (plant_win_idx[i] == idx)
+            return (u16)(SPRITE_TILE_BASE + 16 * i);
+    return SPRITE_TILE_BASE;   /* not window-loaded; should not happen */
 #else
-    /* Fallback: single succulent_01 sprite at sheet offset 0. */
     (void)species;
     (void)stage;
     return SPRITE_TILE_BASE;
@@ -1550,10 +1693,18 @@ static u16 plant_gfx_offset(u8 species, u8 stage)
 static void draw_plant_sprite(u16 id, u8 loc, u8 sp, u8 st, u8 row, u8 col,
                               u8 hflip)
 {
+    (void)row;
+#ifdef HAVE_PLANT_SHEET
+    oamSet(id, (u16)(loc_slot_x_at(loc, col) - 16),
+           (u16)(loc_slot_y_at(loc) - 32), 3,
+           hflip, 0, plant_gfx_offset(sp, st), 0);
+    oamSetEx(id, OBJ_LARGE, OBJ_SHOW);
+#else
     oamSet(id, (u16)(loc_slot_x_at(loc, col) - 8),
            (u16)(loc_slot_y_at(loc) - 16), 3,
            hflip, 0, plant_gfx_offset(sp, st), 0);
     oamSetEx(id, OBJ_SMALL, OBJ_SHOW);
+#endif
 }
 
 /* Draw up to 8 plant sprites for one page of a location (hub + water
@@ -1567,8 +1718,32 @@ static void draw_loc_sprites(u8 loc, u8 page)
     u8 first = (u8)(page * 8);
     u8 sprite_idx = 0;
     u8 slot, row, col, sp, st;
+    u8 idx, i;
 
+#ifdef HAVE_PLANT_SHEET
+    /* Upload the distinct (family,stage) sprites this page shows into
+     * the window before drawing any of them. */
+    {
+        u8 idxs[PLANT_WIN_SLOTS];
+        u8 nidx = 0;
+        for (slot = first; slot < slots; slot++)
+        {
+            sp = save->plants[offset + slot];
+            if (sp == 0 || sp >= NUM_SPECIES) continue;
+            st = save->stages[offset + slot];
+            if (st > 3) st = 3;
+            idx = (u8)(species_family[sp] * 4 + st);
+            /* dedup: only append when not already collected */
+            i = 0;
+            while (i < nidx && idxs[i] != idx) i++;
+            if (i == nidx && nidx < PLANT_WIN_SLOTS)
+                idxs[nidx++] = idx;
+        }
+        plant_window_load(idxs, nidx);
+    }
+#else
     plant_gfx_load();
+#endif
 
     for (slot = first; slot < slots && sprite_idx < 8; slot++)
     {
@@ -1969,15 +2144,45 @@ static void hub_main_update(void)
          * 24..29, putting "Forest" and "Sleep" off-screen. Menu now sits
          * at rows 20..25. */
         text_overlay();
-        /* Status line: a 2-row panel (h=2) is just two border rows with no
-         * interior, so the two text lines overwrote the top/bottom borders
-         * (box looked cut off). Size it border + 2 text rows + border.
-         * Width 25 (same as the menu panel) so long location names and
-         * the page indicator ("P1", col 23) stay inside the panel. */
-        text_panel(1, 0, 25, 4);            /* status line */
+        /* Wood-plank header banner (rows 0-2, full width): top edge,
+         * one glyph row in the wood-backed font, bottom edge. The
+         * glyph row is written cell-by-cell into the text map (tile
+         * = VRAM_HEADER_FONT_TILES/16 + charset index); spaces keep
+         * HDR_FILL so no art bleeds through. Day/dew/location in one
+         * line, e.g. "Day 12  Dew: 45  Basement". */
+        {
+            u16 *hmap = (u16 *)scr_txt_font_map;
+            u8 cx;
+            char hdr[40];
+            u8 hi;
+            for (cx = 0; cx < 32; cx++)
+            {
+                hmap[cx] = HDR_TOP;
+                hmap[32 + cx] = HDR_FILL;
+                hmap[64 + cx] = HDR_BOT;
+            }
+            hi = 0;
+            hdr[hi++] = 'D'; hdr[hi++] = 'A'; hdr[hi++] = 'Y'; hdr[hi++] = ' ';
+            hi = (u8)(hi + append_u16(hdr + hi, save->day));
+            hdr[hi++] = ' '; hdr[hi++] = ' '; hdr[hi++] = 'D'; hdr[hi++] = 'E';
+            hdr[hi++] = 'W'; hdr[hi++] = ':'; hdr[hi++] = ' ';
+            hi = (u8)(hi + append_u16(hdr + hi, save->dew));
+            hdr[hi++] = ' '; hdr[hi++] = ' ';
+            {
+                const char *sn = loc_short[cur_loc];
+                while (*sn && hi < 38) hdr[hi++] = *sn++;
+            }
+            hdr[hi] = 0;
+            cx = 1;
+            for (hi = 0; hdr[hi] != 0 && cx < 31; hi++)
+            {
+                u8 li = header_char_index((u8)hdr[hi]);
+                if (li != 0xFF && hdr[hi] != ' ')
+                    hmap[32 + cx] = (u16)(VRAM_HEADER_FONT_IDX + li);
+                cx++;
+            }
+        }
         text_panel(1, 19, 25, 9);           /* menu + footer */
-        consoleDrawText(2, 1, "Day %d   Dew: %d", save->day, save->dew);
-        consoleDrawText(2, 2, (char *)location_name[cur_loc]);
         for (i = 0; i < MENU_COUNT; i++)
         {
             if (i == menu_cursor) {
@@ -2674,9 +2879,18 @@ static void shop_render(void)
     /* Merchant stand-in: succulent sprite on the left
      * (no merchant NPC art yet - see SPEC 3) */
     clear_oam();
+#ifdef HAVE_PLANT_SHEET
+    {
+        u8 idx = (u8)(species_family[0] * 4 + 0);
+        plant_window_load(&idx, 1);
+    }
+    oamSet(0, 16, 72, 3, 0, 0, plant_gfx_offset(0, 0), 0);
+    oamSetEx(0, OBJ_LARGE, OBJ_SHOW);
+#else
     plant_gfx_load();
     oamSet(0, 16, 88, 3, 0, 0, plant_gfx_offset(0, 0), 0);
     oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
+#endif
     for (i = 1; i < 8; i++)
     {
         oamSet(i * 4, 255, 255, 0, 0, 0, 0, 0);
@@ -2810,15 +3024,33 @@ static void enc_draw_stages(void)
     consoleDrawText(2, 5, "Growth stages:");
     if (is_discovered(enc_page))
     {
+#ifdef HAVE_PLANT_SHEET
+        /* Window-load the four stages of this species first. */
+        {
+            u8 idxs[4];
+            for (s = 0; s < 4; s++)
+                idxs[s] = (u8)(species_family[enc_page] * 4 + s);
+            plant_window_load(idxs, 4);
+        }
+#else
         plant_gfx_load();
-        /* x centers the 16px sprite over the pot stands in the
-         * dedicated background (pot centers 74/110/146/182). */
+#endif
+        /* x centers the 32px sprite over the pot stands in the
+         * dedicated background (pot centers 74/110/146/182); pot base
+         * at y=68, on the shelf line. */
         for (s = 0; s < 4; s++)
         {
+#ifdef HAVE_PLANT_SHEET
+            x = (u16)(58 + s * 36);
+            oamSet((u16)s * 4, x, 36, 3, 0, 0,
+                   plant_gfx_offset(enc_page, s), 0);
+            oamSetEx((u16)s * 4, OBJ_LARGE, OBJ_SHOW);
+#else
             x = (u16)(66 + s * 36);
             oamSet((u16)s * 4, x, 48, 3, 0, 0,
                    plant_gfx_offset(enc_page, s), 0);
             oamSetEx((u16)s * 4, OBJ_SMALL, OBJ_SHOW);
+#endif
         }
         /* Staggered rows: 36px pot spacing can't fit full words on
          * one row (Sprout is 48px wide). */
@@ -3015,7 +3247,7 @@ static void forest_update(void)
             if (pads & KEY_B)
             {
                 clear_oam();
-                plant_gfx_loaded = 0;  /* forest OBJ set/palette wins VRAM; hub reloads succulents */
+                plant_invalidate();  /* forest OBJ set/palette wins VRAM; hub reloads succulents */
                 hub_dirty = 1;
                 hub_mode = HUB_MODE_MAIN;
                 game_state = STATE_HUB;
@@ -3084,7 +3316,7 @@ static void forest_update(void)
                             save->dew += forest_tree_count;
                             save->total_dew += forest_tree_count;
                             oamSetGfxOffset((u16)forest_target * 4, FOREST_STUMP_GFX);
-                            plant_gfx_loaded = 0;  /* hub redraw reloads succulents */
+                            plant_invalidate();  /* hub redraw reloads succulents */
                             transition_dew = forest_tree_count;
                             transition_type = TRANS_CLEARCUT;
                             transition_timer = 120;
@@ -3324,6 +3556,8 @@ int main(void)
     dmaCopyCGram((u8 *)text_pal_ext, 0, sizeof(text_pal_ext));
     dmaCopyVram((u8 *)ui_font_bin, VRAM_FONT_TILES, sizeof(ui_font_bin));
     dmaCopyVram((u8 *)ui_box_tiles, VRAM_BOX_TILES, sizeof(ui_box_tiles));
+    dmaCopyVram((u8 *)ui_font_wood_bin, VRAM_HEADER_FONT_TILES,
+                sizeof(ui_font_wood_bin));
 
     /* Set BG mode and hardware pointers; this re-enables NMI (spcBoot
      * disabled it). The screen stays force-blanked. */

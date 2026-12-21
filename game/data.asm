@@ -17,7 +17,6 @@
 
 .section ".rodata_misc" superfree
 .include "res/succulent_01_data.as"
-.include "res/plant_stages_data.as"
 .include "res/water_objs_data.as"
 .include "res/forest_objs_data.as"
 .include "res/clearcut_banner_data.as"
@@ -38,4 +37,10 @@
 
 .section ".rodata_catalog" superfree
 .include "res/catalog_bg_data.as"
+.ends
+
+; 32x32 plant sheet is 16 KB - its own bank (was in .rodata_misc until
+; the 16px -> 32px upscale overflowed bank 0).
+.section ".rodata_plants" superfree
+.include "res/plant_stages_data.as"
 .ends

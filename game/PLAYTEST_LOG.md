@@ -229,3 +229,42 @@ one-shot, silence until hub theme at 27.2s. ROM md5 `49e0f81b…`.
 - #36 art generation (human) → prepare/validate/gfx4snes/dump.
 - #30 device review (pan fix, headless-verified only).
 - #28 three new locations (after playtesting/art review).
+
+## Dec 20 (evening) — 32x32 potted plants, basement reposition, dither, wood header
+
+32x32 plant window (OBJ_LARGE): gfx4snes -s 32 + repack_plant32.py
+(sprite-contiguous 16 tiles/sprite, 128x32 chunk fold model verified
+against marker sheets). Window loader bug found headless: dst stride
+was 0x200 WORDS (1024 B) vs the 16-tile (512 B = 0x100 words) slot
+stride, so slot 1 DMA'd to word 0x0A00 while OAM pointed at 0x0900
+(slot 1 zero, slot 2 holding slot 1's sprite). Fixed with
+linker-resolved plant_src_tab/plant_dst_tab (stride 0x100); window
+now byte-exact vs repacked .pic for hub, basement, catalog.
+plant_stages.png regenerated at 32x32 with programmatic pots:
+stage 0 glass jar, stages 1-3 clay pots (v2 diffusion job
+art/jobs/spr_plant_stages_v2.json awaits human comfy run).
+Plant sheet moved to its own .rodata_plants bank (16 KB overflowed
+bank 0). dma7_vram/dma7_cgram double-wait both ends (stale NMI flag).
+
+Basement: loc_slot_x {70,108,148,186} @ y=112, clear of the tray
+front lip. Catalog sprites y=36, x=58+s*36.
+
+Dither: 4x4 Bayer, 25%->75% top->bottom, BOX_FILL/BOX_FILL2 in
+text_panel + text_commit empty cells.
+
+Wood-plank hub header (rows 0-2): 39-glyph wood-backed font
+(ui_font_wood_bin) + HDR_TOP/FILL/BOT plank tiles. Three bugs
+found headless: (1) append_u16 returned n after the reverse-copy
+decremented it to 0, so day/dew digits were overwritten by spaces;
+(2) loc_short mixed-case names not in the uppercase charset;
+(3) header font at word 0x4800 is below the BG1 tile base 0x5000
+(negative tile index) - moved to 0x6000 (text index 256). Wood
+palette idx 7/8/9 re-authored as true RGB555 browns (0x1551 /
+0x0CC9 / 0x225C; the previous hex values were blue-dominant).
+
+Verified: clean rebuild, 256 KB ROM md5 `cb45b1f99092bcebc1e2ebd7ae3d5893`,
+plant_stages.pic (16384 B) in ROM at 0x30000; headless four_slots
+(hub + basement window byte-exact, header "DAY 2 DEW: 10
+WINDOWSILL/BASEMENT"), catalog page 1 (stage sprites 8-11), forest_twice
+(second visit clean), water_anim prompt. Pending: user emulator
+review; #30 device review; v2 pot-baked diffusion (human).

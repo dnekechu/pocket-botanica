@@ -148,7 +148,7 @@ res/goodnight_banner.png: ../tools/art/build_goodnight_banner.py ../tools/art/go
 # are generated before assembly.
 data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as res/catalog_bg_data.as res/basement_bg_data.as
 
-PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant_f*_st*.png 2>/dev/null)
+PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant*_f*_st*.png 2>/dev/null)
 DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)
 
 ifneq ($(wildcard res/plant_stages.png),)
@@ -156,8 +156,9 @@ CFLAGS += -DHAVE_PLANT_SHEET
 src/main.ps: res/plant_stages.inc
 gfx: res/plant_stages.pic
 res/plant_stages.pic res/plant_stages_data.as res/plant_stages.inc: res/plant_stages.png
-	@echo convert plant stages ... $(notdir $@)
-	$(GFXCONV) -s 16 -o 16 -u 16 -p -i $<
+	@echo convert plant stages 32x32 ... $(notdir $@)
+	$(GFXCONV) -s 32 -o 16 -u 16 -p -i $<
+	python3 ../tools/art/repack_plant32.py res/plant_stages.pic 256 128 8
 res/plant_stages.png: ../tools/art/build_plant_sheets.py $(PLANT_SHEET_SRC)
 	@echo build plant sheet ...
 	python3 ../tools/art/build_plant_sheets.py plants

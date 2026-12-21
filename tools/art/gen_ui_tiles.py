@@ -98,6 +98,8 @@ def font_tiles(mask, backing=1):
 
 
 # Panel tile designs, one string per 8x8 row, chars = palette index.
+# Order matters: main.c indexes ui_box_tiles as BOX_* = BOX_TILE_BASE+{0..8},
+# FILL2 = +9, PIP = +10, HDR_* = +11..+15.
 BOX_DESIGNS = [
     # FILL
     ["11111111"] * 8,
@@ -117,7 +119,43 @@ BOX_DESIGNS = [
     ["23111111"] * 6 + ["02333333", "00222222"],
     # CBR
     ["11111132"] * 6 + ["33333320", "22222200"],
+    # FILL2: lighter navy shade for the Bayer dither in text_panel() /
+    # text_commit() (palette idx 6). Alternating with FILL breaks the
+    # flat blue field without changing the mean brightness much.
+    ["66666666"] * 8,
 ]
+
+# Wood-plank header banner tiles (hub main top rows): idx 7 = wood_mid,
+# 8 = wood_dark, 9 = wood_hi. HDR_TOP: dark top edge + wood body.
+# HDR_FILL: wood body with a grain speckle row. HDR_BOT: wood body +
+# dark bottom edge. The glyph row between them uses the wood-backed
+# font (ui_font_wood_bin, backing idx 7).
+HEADER_DESIGNS = [
+    ["88888888"] + ["77777777"] * 7,                                   # HDR_TOP
+    ["77777777", "77777777", "78777777", "77777777",
+     "77777777", "77777787", "77777777", "77777777"],                   # HDR_FILL
+    ["77777777"] * 7 + ["88888888"],                                   # HDR_BOT
+]
+
+# Header charset: space, digits, capitals, colon, period. Tile order in
+# ui_font_wood_bin follows this string; main.c header_char_index() must
+# match. 39 glyphs, uploaded to VRAM 0x4800 (see VRAM_HEADER_FONT_TILES).
+HEADER_CHARSET = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:."
+
+
+def header_font_tiles(mask):
+    """39 tiles x 32 B, 4bpp, wood-backed (idx 7) white ink (idx 2)."""
+    tiles = []
+    for ch in HEADER_CHARSET:
+        if ch == " ":
+            tiles += [0] * 32
+            continue
+        i = ord(ch) - 0x20
+        r, c = divmod(i, 12)
+        cell = mask[r * 8:r * 8 + 8, c * 8:c * 8 + 8]
+        px = [[2 if cell[row, x] else 7 for x in range(8)] for row in range(8)]
+        tiles += pack_tile4(px)
+    return tiles
 
 # Health pip (forest minigame): lime fill + dark-green outline so the dot
 # reads on both the clearing grass and the dirt patches. Palette slots 4/5
@@ -135,14 +173,15 @@ PIP_DESIGN = [
 
 
 def box_tiles():
-    """Panel tiles + health pip, 10 x 32 B, 4bpp. Text palette group 0:
-    0 = transparent (corner clip), 1 = navy fill / glyph backing, 2 = white
-    (glyph ink + light border line), 3 = pale blue (mid border line), 4 =
-    lime (pip fill), 5 = dark green (pip outline). FFVI-dialog style:
-    dark field, thin bright edge; the pip (last tile) is the forest
-    minigame's per-tree health marker."""
+    """Panel tiles + health pip + wood header tiles, 16 x 32 B, 4bpp.
+    Text palette group 0: 0 = transparent (corner clip), 1 = navy fill /
+    glyph backing, 2 = white (glyph ink + light border line), 3 = pale
+    blue (mid border line), 4 = lime (pip fill), 5 = dark green (pip
+    outline), 6 = lighter navy (dither fill), 7/8/9 = wood_mid/dark/hi
+    (header plank). FFVI-dialog style: dark field, thin bright edge; the
+    pip (tile +10) is the forest minigame's per-tree health marker."""
     tiles = []
-    for design in BOX_DESIGNS + [PIP_DESIGN]:
+    for design in BOX_DESIGNS + [PIP_DESIGN] + HEADER_DESIGNS:
         assert len(design) == 8 and all(len(r) == 8 for r in design)
         px = [[int(ch) for ch in row] for row in design]
         tiles += pack_tile4(px)
@@ -162,6 +201,7 @@ def main():
     mask = load_mask(DUMP)
     font = font_tiles(mask)
     font_clear = font_tiles(mask, backing=0)
+    wood_font = header_font_tiles(mask)
     box = box_tiles()
     with open(OUT, "w") as f:
         f.write("/* Pocket Botanica UI tiles: binary console font (chars 0x20-0x7F)\n"
@@ -171,6 +211,8 @@ def main():
         f.write(emit("ui_font_bin", font))
         f.write("\n\n")
         f.write(emit("ui_font_clear_bin", font_clear))
+        f.write("\n\n")
+        f.write(emit("ui_font_wood_bin", wood_font))
         f.write("\n\n")
         f.write(emit("ui_box_tiles", box))
         f.write("\n\n#endif\n")
