@@ -287,3 +287,16 @@ review; #30 device review; v2 pot-baked diffusion (human).
   sanitize_save() marks every planted species (heals old saves).
   Re-verified: Found: 2/40, Echeveria 4 stages render.
 - forest_pip: pips decrement, stump renders correctly.
+
+## Dec 21 — user hitbox marks applied
+
+Diffed artwork_source/*_hitbox_base.png pixel-for-pixel against
+game/res/ (marks all exactly (224,27,36), 4 boxes per image).
+Bottom line = pot-base y, centers = placement; widths/heights
+ignored. Windowsill: centers {57,105,157,206} @ y=144 (bottoms
+143-145). Basement: centers {74,107,149,185} @ y=111 (all
+bottoms 111). Replaced measured values (Windowsill {50,96,142,
+188} @ 138; Basement {70,108,148,186} @ 112). Headless
+four_slots: OAM x=center-16, y=base-32 exact on all planted
+slots; pots visually on the tabletop/tray. ROM md5
+26de21ac0bdb9e86841a89acb0fa29a5.

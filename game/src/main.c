@@ -43,6 +43,15 @@
 #ifdef HAVE_BASEMENT_BG
 #include "res/basement_bg.inc"
 #endif
+#ifdef HAVE_OFFICE_BG
+#include "res/office_bg.inc"
+#endif
+#ifdef HAVE_PATIO_BG
+#include "res/patio_bg.inc"
+#endif
+#ifdef HAVE_GREENHOUSE_BG
+#include "res/greenhouse_bg.inc"
+#endif
 #ifdef HAVE_SLEEP_CABIN
 #include "res/sleep_cabin.inc"
 #endif
@@ -278,20 +287,24 @@ static const char *stage_text[4] = { "Leaf", "Sprout", "Young", "Bloom" };
 /* Bug 1 fix: slot positions moved to file scope (were static inside
  * hub_update, risking duplicate symbols if copied to other functions). */
 /* Per-location slot geometry: 4 slots, one row. Column centers and
- * pot-base y (sprite BOTTOM) are measured off each prepared 256x224
- * background. Windowsill: tabletop wood widens from x 34..202 at the
- * back edge to ~4..241 at the front; a single row centered in the
- * visible strip (y 124..152, menu panel covers below) sits at y=138.
- * Basement: tray interior spans x 43..213 between the wood posts, with
- * the front plank lip at y 121..129. 32px sprites sit with their pot
- * base at y=112 (on the tray surface, clear of the lip) and centers
+ * pot-base y (sprite BOTTOM) come from the user's hitbox marks
+ * (Dec 21; see the note at the tables below). Windowsill: single row
+ * on the tabletop strip, base y=144. Basement: pot base y=111, on
+ * the tray surface clear of the front plank lip (y 121..129). The
+ * pre-hitbox measured values (Windowsill y=138, Basement y=112)
+ * are superseded. Basement centers were previously
  * {70,108,148,186} (spacing 40, centered on x=128). Locations without
- * art yet use the Windowsill geometry. */
+ * art yet use the Windowsill geometry. User hitbox marks (Dec 21,
+ * artwork_source/*_hitbox_base.png diffed pixel-for-pixel against
+ * game/res/): bottom line = pot-base y, centers = horizontal
+ * placement; box widths/heights ignored (32px sprites dominate).
+ * Windowsill: centers {57,105,157,206} @ y=144 (bottoms 143-145).
+ * Basement: centers {74,107,149,185} @ y=111 (all bottoms 111). */
 static const s16 loc_slot_x[NUM_LOCATIONS][4] = {
-    { 50, 96, 142, 188 }, { 50, 96, 142, 188 }, { 50, 96, 142, 188 },
-    { 70, 108, 148, 186 }, { 50, 96, 142, 188 }
+    { 57, 105, 157, 206 }, { 57, 105, 157, 206 }, { 57, 105, 157, 206 },
+    { 74, 107, 149, 185 }, { 57, 105, 157, 206 }
 };
-static const s16 loc_slot_y[NUM_LOCATIONS] = { 138, 138, 138, 112, 138 };
+static const s16 loc_slot_y[NUM_LOCATIONS] = { 144, 144, 144, 111, 144 };
 
 static s16 loc_slot_x_at(u8 loc, u8 col)
 {
@@ -1056,10 +1069,36 @@ static void load_location_bg(u8 loc)
                                   (u8 *)&basement_bg_map));
             break;
 #endif
-        /* case LOC_OFFICE:     load_background(&office_til, &office_pal, &office_map, ...);     TODO: new art
-         * case LOC_PATIO:      load_background(&patio_til, &patio_pal, &patio_map, ...);        TODO: new art
-         * case LOC_GREENHOUSE: load_background(&greenhouse_til, &greenhouse_pal, &greenhouse_map, ...); TODO: new art
-         */
+#ifdef HAVE_OFFICE_BG
+        case LOC_OFFICE:
+            load_background(&office_bg_til, &office_bg_pal,
+                            &office_bg_map,
+                            (&office_bg_tilend - &office_bg_til),
+                            (&office_bg_palend - &office_bg_pal),
+                            (u16)((u8 *)&office_bg_mapend -
+                                  (u8 *)&office_bg_map));
+            break;
+#endif
+#ifdef HAVE_PATIO_BG
+        case LOC_PATIO:
+            load_background(&patio_bg_til, &patio_bg_pal,
+                            &patio_bg_map,
+                            (&patio_bg_tilend - &patio_bg_til),
+                            (&patio_bg_palend - &patio_bg_pal),
+                            (u16)((u8 *)&patio_bg_mapend -
+                                  (u8 *)&patio_bg_map));
+            break;
+#endif
+#ifdef HAVE_GREENHOUSE_BG
+        case LOC_GREENHOUSE:
+            load_background(&greenhouse_bg_til, &greenhouse_bg_pal,
+                            &greenhouse_bg_map,
+                            (&greenhouse_bg_tilend - &greenhouse_bg_til),
+                            (&greenhouse_bg_palend - &greenhouse_bg_pal),
+                            (u16)((u8 *)&greenhouse_bg_mapend -
+                                  (u8 *)&greenhouse_bg_map));
+            break;
+#endif
         default:
             load_background(&windowsill_til, &windowsill_pal, &windowsill_map,
                             (&windowsill_tilend - &windowsill_til),
