@@ -39,6 +39,18 @@
 .include "res/catalog_bg_data.as"
 .ends
 
+.section ".rodata_office" superfree
+.include "res/office_bg_data.as"
+.ends
+
+.section ".rodata_patio" superfree
+.include "res/patio_bg_data.as"
+.ends
+
+.section ".rodata_greenhouse" superfree
+.include "res/greenhouse_bg_data.as"
+.ends
+
 ; 32x32 plant sheet is 16 KB - its own bank (was in .rodata_misc until
 ; the 16px -> 32px upscale overflowed bank 0).
 .section ".rodata_plants" superfree

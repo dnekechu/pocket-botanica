@@ -125,16 +125,32 @@ BOX_DESIGNS = [
     ["66666666"] * 8,
 ]
 
-# Wood-plank header banner tiles (hub main top rows): idx 7 = wood_mid,
-# 8 = wood_dark, 9 = wood_hi. HDR_TOP: dark top edge + wood body.
-# HDR_FILL: wood body with a grain speckle row. HDR_BOT: wood body +
-# dark bottom edge. The glyph row between them uses the wood-backed
-# font (ui_font_wood_bin, backing idx 7).
+# Wood-plank header banner tiles (hub main top rows, cols 3-28):
+# idx 7 = wood_mid, 8 = wood_dark, 9 = wood_hi, 10 = wood_streak
+# (light grain), 11 = wood_knot. Planks are built from horizontal
+# grain streaks/dips, a top highlight row and a bottom shadow row;
+# HDR_FILL_B carries a dark right-edge seam so alternating it every
+# few columns reads as separate boards. HDR_END is a left end cap
+# (dark edge + vertical grain + two nail heads); the right cap is
+# the same tile mirrored with the text-map hflip bit (0x40).
+# The glyph row between them uses the wood-backed font
+# (ui_font_wood_bin, grainy idx 7/8/9/10/11 backing, ink idx 2).
 HEADER_DESIGNS = [
-    ["88888888"] + ["77777777"] * 7,                                   # HDR_TOP
-    ["77777777", "77777777", "78777777", "77777777",
-     "77777777", "77777787", "77777777", "77777777"],                   # HDR_FILL
-    ["77777777"] * 7 + ["88888888"],                                   # HDR_BOT
+    # HDR_TOP: dark top edge, highlight line, grainy wood body
+    ["88888888", "99999999", "77777777", "78777777",
+     "77777777", "77777787", "77777777", "77787777"],
+    # HDR_FILL: highlight row, grainy body, shadow row
+    ["99999999", "77777777", "78777777", "77777777",
+     "77777787", "77777777", "78777777", "88888888"],
+    # HDR_BOT: grainy body, shadow + dark bottom edge
+    ["77777777", "78777777", "77777777", "77777787",
+     "77777777", "77787777", "88888888", "88888888"],
+    # HDR_FILL_B: seam variant (dark right edge), shifted grain
+    ["99999998", "77777778", "77787778", "77777778",
+     "77777778", "77787778", "77777778", "88888888"],
+    # HDR_END: left end cap, nails at rows 1 and 6
+    ["87787777", "87789777", "87787777", "87787777",
+     "87787777", "87787777", "87789777", "87787777"],
 ]
 
 # Header charset: space, digits, capitals, colon, period. Tile order in
@@ -144,16 +160,38 @@ HEADER_CHARSET = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:."
 
 
 def header_font_tiles(mask):
-    """39 tiles x 32 B, 4bpp, wood-backed (idx 7) white ink (idx 2)."""
+    """39 tiles x 32 B, 4bpp, white ink (idx 2) over a grainy wood
+    backing: highlight top row (9), shadow bottom row (8), grain dips
+    (8) and light streaks (10) patterned per glyph so the text row
+    reads as plank, not flat field. Space stays all-zero (transparent)
+    so hub_main_update keeps the HDR_FILL plank tile for spaces."""
     tiles = []
-    for ch in HEADER_CHARSET:
+    for gi, ch in enumerate(HEADER_CHARSET):
         if ch == " ":
             tiles += [0] * 32
             continue
         i = ord(ch) - 0x20
         r, c = divmod(i, 12)
         cell = mask[r * 8:r * 8 + 8, c * 8:c * 8 + 8]
-        px = [[2 if cell[row, x] else 7 for x in range(8)] for row in range(8)]
+        px = []
+        for row in range(8):
+            line = []
+            for x in range(8):
+                if cell[row, x]:
+                    line.append(2)
+                elif row == 0:
+                    line.append(9)
+                elif row == 7:
+                    line.append(8)
+                elif row in (2, 5) and (x + gi * 2) % 4 == 0:
+                    line.append(8)
+                elif row in (3, 6) and (x * 3 + gi) % 7 == 0:
+                    line.append(10)
+                elif row == 4 and x == 3 and gi % 3 == 0:
+                    line.append(11)
+                else:
+                    line.append(7)
+            px.append(line)
         tiles += pack_tile4(px)
     return tiles
 

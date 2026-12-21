@@ -17,6 +17,9 @@ game/soundbank.bnk
 game/res/plant_stages_data.as
 game/res/water_objs_data.as
 game/res/sleep_cabin_data.as
+game/res/office_bg_data.as
+game/res/patio_bg_data.as
+game/res/greenhouse_bg_data.as
 
 
 # ---- vendored toolchain (third-party, local only; tools/setup_toolchain.sh) ----

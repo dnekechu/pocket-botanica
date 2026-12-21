@@ -1192,6 +1192,11 @@ static void text_overlay(void)
 #define HDR_TOP     (BOX_TILE_BASE + 11)  /* wood header top edge */
 #define HDR_FILL    (BOX_TILE_BASE + 12)  /* wood header body */
 #define HDR_BOT     (BOX_TILE_BASE + 13)  /* wood header bottom edge */
+#define HDR_FILL_B  (BOX_TILE_BASE + 14)  /* seam variant (dark right edge) */
+#define HDR_END     (BOX_TILE_BASE + 15)  /* left end cap */
+/* Right cap = HDR_END with the BG hflip bit (0x40): hardcoded 175,
+ * because tcc/816-opt folded `HDR_END | 0x40` back to 111 (Dec 21). */
+#define HDR_END_R   175
 
 /* Gradient dither for panel fills: a 4x4 Bayer threshold whose density
  * grows from ~25% (top row) to ~75% (bottom row), so the navy field
@@ -1202,7 +1207,12 @@ static u16 dither_tile(u8 rr, u8 cc, u8 h)
     static const u8 bayer[16] = {
         0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
     };
-    u8 density = (u8)(64 + (u16)((rr + 1) * 128) / (h + 1));
+    /* Density is on the Bayer scale 0..16: 3 (~19%) at the top row,
+     * 7 (~44%) at the bottom row - a faint speckle gradient, not a
+     * checkerboard. (The old 64..179 range exceeded every Bayer
+     * value 0..15, so `bayer < density` was always true and every
+     * fill cell was BOX_FILL2 - no dither at all.) */
+    u8 density = (h > 1) ? (u8)(3 + (u16)(rr * 4) / (h - 1)) : 3;
     return (bayer[(rr & 3) * 4 + (cc & 3)] < density) ? BOX_FILL2 : BOX_FILL;
 }
 
@@ -1336,12 +1346,17 @@ static void text_commit(void)
  * Encode: (b << 10) | (g << 5) | r, channels 0-31. */
 static const u16 text_pal_ext[16] = {
     0x0000, 0x5862, 0x7FFF, 0x6A08,
-    0x63DC, 0x19E5, 0x3D8A, 0x1551,   /* 7 wood_mid (red 17, green 10, blue 5) */
-    0x0CC9, 0x225C, 0x0000, 0x0000,   /* 8 wood_dark, 9 wood_hi (RGB555!) */
+    0x63DC, 0x19E5, 0x5C83, 0x156A,   /* 6 = dither shade (one step
+                                       * lighter than idx 1: r3 g4 b23);
+                                       * 7 wood_mid (r18 g11 b5) */
+    0x0CCA, 0x267C, 0x1DF7, 0x0866,   /* 8 wood_dark, 9 wood_hi,
+                                       * 10 wood_streak, 11 wood_knot */
     0x0000, 0x0000, 0x0000, 0x0000
 };
-/* idx 6 = lighter navy (panel dither shade, near idx 1); 7/8/9 =
- * wood_mid / wood_dark / wood_hi (header plank + wood-backed font). */
+/* SNES CGRAM is xBBBBB_GGGGG_RRRRR (blue in the HIGH bits), so
+ * constants are (b<<10)|(g<<5)|r. idx 6 = lighter navy (panel
+ * dither shade, near idx 1); 7-11 = wood shades (header plank +
+ * wood-backed font). */
 
 
 
@@ -2188,37 +2203,47 @@ static void hub_main_update(void)
          * 24..29, putting "Forest" and "Sleep" off-screen. Menu now sits
          * at rows 20..25. */
         text_overlay();
-        /* Wood-plank header banner (rows 0-2, full width): top edge,
-         * one glyph row in the wood-backed font, bottom edge. The
-         * glyph row is written cell-by-cell into the text map (tile
-         * = VRAM_HEADER_FONT_TILES/16 + charset index); spaces keep
-         * HDR_FILL so no art bleeds through. Day/dew/location in one
-         * line, e.g. "Day 12  Dew: 45  Basement". */
+        /* Wood-plank header banner (rows 0-2, cols 3-28): inset so
+         * the plank never covers the corner flower/leaf ornaments on
+         * the background art (dense ornament pixels end at x=25
+         * left, start at x=231 right). End-cap tiles close the
+         * plank ends; the body alternates HDR_FILL / HDR_FILL_B so
+         * board seams show every few columns. The glyph row is
+         * written cell-by-cell into the text map (tile =
+         * VRAM_HEADER_FONT_IDX + charset index); spaces keep the
+         * plank tile so no art bleeds through. Compact format
+         * fits the 24 glyph cells, e.g. "DAY 12 DEW:45 WINDOWSILL"
+         * (longer strings truncate from the right). */
         {
             u16 *hmap = (u16 *)scr_txt_font_map;
             u8 cx;
             char hdr[40];
             u8 hi;
-            for (cx = 0; cx < 32; cx++)
+            for (cx = 4; cx <= 27; cx++)
             {
                 hmap[cx] = HDR_TOP;
-                hmap[32 + cx] = HDR_FILL;
+                hmap[32 + cx] = ((cx % 6) == 3) ? HDR_FILL_B : HDR_FILL;
                 hmap[64 + cx] = HDR_BOT;
             }
+            hmap[3] = HDR_END;          hmap[32 + 3] = HDR_END;
+            hmap[64 + 3] = HDR_END;
+            hmap[28] = HDR_END_R;          /* mirrored right cap */
+            hmap[32 + 28] = HDR_END_R;
+            hmap[64 + 28] = HDR_END_R;
             hi = 0;
             hdr[hi++] = 'D'; hdr[hi++] = 'A'; hdr[hi++] = 'Y'; hdr[hi++] = ' ';
             hi = (u8)(hi + append_u16(hdr + hi, save->day));
-            hdr[hi++] = ' '; hdr[hi++] = ' '; hdr[hi++] = 'D'; hdr[hi++] = 'E';
-            hdr[hi++] = 'W'; hdr[hi++] = ':'; hdr[hi++] = ' ';
+            hdr[hi++] = ' '; hdr[hi++] = 'D'; hdr[hi++] = 'E';
+            hdr[hi++] = 'W'; hdr[hi++] = ':';
             hi = (u8)(hi + append_u16(hdr + hi, save->dew));
-            hdr[hi++] = ' '; hdr[hi++] = ' ';
+            hdr[hi++] = ' ';
             {
                 const char *sn = loc_short[cur_loc];
                 while (*sn && hi < 38) hdr[hi++] = *sn++;
             }
             hdr[hi] = 0;
-            cx = 1;
-            for (hi = 0; hdr[hi] != 0 && cx < 31; hi++)
+            cx = 4;
+            for (hi = 0; hdr[hi] != 0 && cx <= 27; hi++)
             {
                 u8 li = header_char_index((u8)hdr[hi]);
                 if (li != 0xFF && hdr[hi] != ' ')

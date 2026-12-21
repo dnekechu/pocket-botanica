@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "flat pixel-art cozy home office corner for a gardening game, a wooden desk across the lower screen, a large window with warm daylight on the left wall, empty terracotta and glass pots standing in a row on the desk surface, a paperback book and a mug on the desk, simple wooden shelf on the back wall, a desk lamp, flat color shapes, clean empty scene with no plants growing, no writing, no letters, no numbers, no logos, warm wood browns, cream paper, soft blue daylight, terracotta clay pots, keep all areas flat and readable, 4:3 framing",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, letters, numbers, watermark, logo, people, character, cropped, letterbox, vignette, plants growing in pots, flowers, fruit, vegetables",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 20260003,
+    "prefix": "pb/bg_office",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/office_bg_hires.png",
+    "timeout": 1800
+  }
+]

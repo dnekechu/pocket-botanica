@@ -300,3 +300,31 @@ bottoms 111). Replaced measured values (Windowsill {50,96,142,
 four_slots: OAM x=center-16, y=base-32 exact on all planted
 slots; pots visually on the tabletop/tray. ROM md5
 26de21ac0bdb9e86841a89acb0fa29a5.
+
+## Dec 21 — dither + wood header rework (user-reported: dither
+## "completely broken", header low quality / clobbering ornaments)
+
+Dither root cause: dither_tile() density was computed on a 0..255
+scale (64..179) but compared against 4x4 Bayer values 0..15, so
+`bayer < density` was always true - every panel fill cell was
+BOX_FILL2, no dither at all (and idx 6 was a grey-teal clash).
+Fixed: density on the Bayer scale, 3 (~19%) top -> 7 (~44%)
+bottom, and idx 6 re-authored one step lighter than idx 1
+(0x5C83, r3 g4 b23 vs r2 g3 b22) for a faint speckle gradient.
+
+Header: inset to cols 3-28 (x 24..231) so the plank no longer
+covers the corner flower/leaf ornaments (dense ornament pixels
+end at x=25 left, start at x=231 right). Detailed plank tiles:
+highlight/shadow rows, grain streaks/dips, board seams via
+HDR_FILL_B variant every 6 cols, HDR_END end caps with nail
+heads (right cap mirrored; HDR_END_R hardcoded 175 because
+tcc/816-opt folded `HDR_END | 0x40` back to 111). Glyph backing
+is grainy (idx 7/8/9/10/11, highlight top row, shadow bottom
+row, per-glyph grain/knot pattern). Wood palette re-authored:
+mid 0x156A, dark 0x0CCA, hi 0x267C, streak 0x1DF7, knot 0x0866
+(SNES CGRAM is xBBBBB_GGGGG_RRRRR). Compact format
+"DAY %d DEW:%d %s". No Comfy image needed: the glyph row shares
+the plank tiles, so programmatic grain stays coherent.
+Headless verified: header inset + ornaments clear on Windowsill
+and Basement; panel dither reads as subtle gradient. ROM md5
+21c954973a7e86b73087b8474a50852d.

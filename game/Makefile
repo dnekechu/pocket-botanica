@@ -146,7 +146,7 @@ res/goodnight_banner.png: ../tools/art/build_goodnight_banner.py ../tools/art/go
 # data.asm #includes both sheet .as files; make them prerequisites of
 # data.obj so the fallback placeholders (or the real gfx4snes output)
 # are generated before assembly.
-data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as res/catalog_bg_data.as res/basement_bg_data.as
+data.obj: res/plant_stages_data.as res/water_objs_data.as res/sleep_cabin_data.as res/clearcut_banner_data.as res/goodnight_banner_data.as res/catalog_bg_data.as res/basement_bg_data.as res/office_bg_data.as res/patio_bg_data.as res/greenhouse_bg_data.as
 
 PLANT_SHEET_SRC := $(shell ls ../artwork_source/sprites/plant*_f*_st*.png 2>/dev/null)
 DROP_SHEET_SRC := $(shell ls ../artwork_source/sprites/water_drop.png ../artwork_source/sprites/water_splash.png 2>/dev/null)
@@ -214,6 +214,46 @@ res/basement_bg.pic res/basement_bg_data.as res/basement_bg.inc: res/basement_bg
 else
 res/basement_bg_data.as:
 	@printf '; basement bg art not yet generated (art pending)\n' > $@
+endif
+
+# Three new locations (ISSUES #28, art/jobs/bg_{office,patio,greenhouse}.json,
+# seeds 20260003-20260005): same BG rules. Until the human runs the comfy
+# jobs and each res/<loc>_bg.png is prepared, the location falls back to
+# the Windowsill art; HAVE_<LOC>_BG flips automatically when it exists.
+ifneq ($(wildcard res/office_bg.png),)
+CFLAGS += -DHAVE_OFFICE_BG
+src/main.ps: res/office_bg.inc
+gfx: res/office_bg.pic
+res/office_bg.pic res/office_bg_data.as res/office_bg.inc: res/office_bg.png
+	@echo convert background ... $(notdir $@)
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 0 -p -m -i $<
+else
+res/office_bg_data.as:
+	@printf '; office bg art not yet generated (art pending)\n' > $@
+endif
+
+ifneq ($(wildcard res/patio_bg.png),)
+CFLAGS += -DHAVE_PATIO_BG
+src/main.ps: res/patio_bg.inc
+gfx: res/patio_bg.pic
+res/patio_bg.pic res/patio_bg_data.as res/patio_bg.inc: res/patio_bg.png
+	@echo convert background ... $(notdir $@)
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 0 -p -m -i $<
+else
+res/patio_bg_data.as:
+	@printf '; patio bg art not yet generated (art pending)\n' > $@
+endif
+
+ifneq ($(wildcard res/greenhouse_bg.png),)
+CFLAGS += -DHAVE_GREENHOUSE_BG
+src/main.ps: res/greenhouse_bg.inc
+gfx: res/greenhouse_bg.pic
+res/greenhouse_bg.pic res/greenhouse_bg_data.as res/greenhouse_bg.inc: res/greenhouse_bg.png
+	@echo convert background ... $(notdir $@)
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 0 -p -m -i $<
+else
+res/greenhouse_bg_data.as:
+	@printf '; greenhouse bg art not yet generated (art pending)\n' > $@
 endif
 
 # Sleep-cabin scene (art/jobs/bg_sleep_cabin.json, seed 20260001):

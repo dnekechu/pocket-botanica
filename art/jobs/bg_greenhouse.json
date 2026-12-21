@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "flat pixel-art indoor greenhouse interior for a gardening game, glass pane roof and walls with bright sunlight, long wooden growing benches across the lower screen, empty terracotta pots standing in a row on the benches, a watering can and a stack of seed packets on the bench, hanging string lights, a small wooden door at the back, simple flat color shapes, clean empty scene with no plants growing, no writing, no letters, no numbers, no logos, wood browns, terracotta clay, glass pale blue, leafy greens, keep all areas flat and readable, 4:3 framing",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, letters, numbers, watermark, logo, people, character, cropped, letterbox, vignette, plants growing in pots, flowers, fruit, vegetables",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 20260005,
+    "prefix": "pb/bg_greenhouse",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/greenhouse_bg_hires.png",
+    "timeout": 1800
+  }
+]

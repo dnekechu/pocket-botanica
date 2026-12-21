@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "flat pixel-art sunny outdoor patio for a gardening game, a round wooden patio table in the center foreground, empty terracotta pots standing on the table, brick patio floor, a low garden fence and leafy bushes in the background, a wooden chair beside the table, bright warm sunlight, simple flat color shapes, clean empty scene with no plants growing, no writing, no letters, no numbers, no logos, warm wood browns, terracotta clay, brick reds, leafy greens, blue sky, keep all areas flat and readable, 4:3 framing",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, letters, numbers, watermark, logo, people, character, cropped, letterbox, vignette, plants growing in pots, flowers, fruit, vegetables",
+    "width": 1152,
+    "height": 864,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 20260004,
+    "prefix": "pb/bg_patio",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/patio_bg_hires.png",
+    "timeout": 1800
+  }
+]
