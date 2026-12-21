@@ -1,0 +1,14 @@
+[
+  {
+    "prompt": "flat pixel-art horizontal wooden sign plank texture for a gardening game, a long wide banner strip made of three stacked horizontal wooden boards filling the whole frame edge to edge, long horizontal wood grain streaks running left to right, a few dark wood knots, small dark nail heads near the vertical board seams, dark vertical seams between board segments, warm brown wood in flat color bands, subtle highlight along the top edge of each board and shadow along the bottom edge, hand-painted 16-bit game UI texture, clean flat shapes, readable at small size, warm wood browns only, no text, no letters, no numbers, no logos, no people, no characters, no plants, no leaves",
+    "negative": "photorealistic, 3d render, gradient, neon, oversaturated, complex fine detail, photo, text, letters, numbers, watermark, logo, people, character, vertical planks, diagonal boards, plants, leaves, flowers, fruit, vegetables, cropped, letterbox, vignette, dark background, transparent",
+    "width": 1152,
+    "height": 96,
+    "steps": 25,
+    "cfg": 1.0,
+    "seed": 20260006,
+    "prefix": "pb/ui_wood_plank",
+    "out": "/home/devon/Documents/pocket-botanica/artwork_source/wood_plank.png",
+    "timeout": 1800
+  }
+]

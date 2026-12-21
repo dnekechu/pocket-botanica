@@ -40,13 +40,20 @@ def main():
         raise SystemExit("unexpected .pic size %d for %dx%d" % (len(data), w, h))
     if (w // 32) != cols or (h // 32) * cols != (w // 32) * (h // 32):
         raise SystemExit("grid mismatch: cols=%d for %dx%d" % (cols, w, h))
+    # Scatter into 64-tile-pitch slots: tile (c, r) of sprite k lands
+    # at k*64 + c + 16*r; unused slot tiles stay zero (transparent).
+    # (Row-major compact storage was tried Dec 21 and DMA'd
+    # contiguously by mistake - rows 1-3 fetched neighbours' tiles.)
     out = bytearray()
     for k in range((w // 32) * (h // 32)):
         ox, oy = (k % cols) * 32, (k // cols) * 32
         for r in range(4):
             for c in range(4):
                 s = src_tile(ox + c * 8, oy + r * 8) * TILE
+                d = (k * 64 + c + 16 * r) * TILE
+                out += b"\x00" * (d - len(out))
                 out += data[s:s + TILE]
+    out += b"\x00" * ((w // 32) * (h // 32) * 64 * TILE - len(out))
     open(path, "wb").write(bytes(out))
     print("repacked %s: %d sprites of 32x32 -> sprite-contiguous tiles"
           % (path, (w // 32) * (h // 32)))

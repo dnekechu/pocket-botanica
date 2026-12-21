@@ -62,6 +62,9 @@
 #ifdef HAVE_DROPS_SHEET
 #include "res/water_objs.inc"
 #endif
+#ifdef HAVE_WOOD_TILES
+#include "res/ui_wood.inc"
+#endif
 
 extern char SOUNDBANK__;
 
@@ -107,7 +110,9 @@ extern char SOUNDBANK__;
  *   0x6800-0x6C00  background tilemap (title and hub share it)
  *   0x7800-0x7C00  throwaway text tilemap (NMI writes here; see text_commit)
  ===============================================================================*/
-#define VRAM_SPRITE_TILES  0x0800
+#define VRAM_SPRITE_TILES  0x0800   /* forest OBJ set base */
+#define VRAM_PLANT_TILES    0x0080   /* plant window base: past the 8
+                                      * droplet tiles at 0x0000 */
 #define VRAM_DROP_TILES    0x0000   /* word addr; OAM tile number 0 */
 #define VRAM_TITLE_TILES   0x1000
 #define VRAM_ART_TILES     0x1000   /* time-shared with the title region (see above) */
@@ -128,6 +133,12 @@ extern char SOUNDBANK__;
  * and before the art map (0x6800): 18 tiles = 288 words, ending at
  * 0x6420. The re-stamp dmaCopyVram() after each bgInitTileSet() is
  * belt-and-braces in case a future art upload grows into this region. */
+#ifdef HAVE_WOOD_TILES
+#define VRAM_WOOD_TILES   0x6C00   /* wood texture tiles (after art map) */
+#define WOOD_TOP_BASE     448      /* text-layer index: (0x6C00-0x5000)/16 */
+#define WOOD_MID_BASE     480      /* +32 top tiles */
+#define WOOD_BOT_BASE     488      /* +8 mid tiles */
+#endif
 #define VRAM_BOX_TILES     0x6300   /* word addr of ui_box_tiles */
 #define BOX_TILE_BASE      304      /* text-layer tile index of ui_box_tiles[0] */
 #define VRAM_TEXT_MAP      0x5800
@@ -1027,6 +1038,21 @@ static void map_copy_patch_pal(const u8 *src, u16 map_size)
     }
 }
 
+#ifdef HAVE_WOOD_TILES
+/* Wood-plank header texture tiles (build_wood_tiles.py from the
+ * Comfy-generated artwork_source/wood_plank.png). Uploaded wherever
+ * the panel tiles are re-stamped; screen is force-blanked there. */
+static void upload_wood_tiles(void)
+{
+    dmaCopyVram((u8 *)wood_top_tiles, VRAM_WOOD_TILES,
+                sizeof(wood_top_tiles));
+    dmaCopyVram((u8 *)wood_mid_tiles, (u16)(VRAM_WOOD_TILES + 32 * 16),
+                sizeof(wood_mid_tiles));
+    dmaCopyVram((u8 *)wood_bot_tiles, (u16)(VRAM_WOOD_TILES + 40 * 16),
+                sizeof(wood_bot_tiles));
+}
+#endif
+
 static void load_background(const void *tile_data, const void *pal_data,
                             const void *map_data, u16 til_size,
                             u16 pal_size, u16 map_size)
@@ -1042,6 +1068,9 @@ static void load_background(const void *tile_data, const void *pal_data,
     bgInitTileSet(1, (void *)tile_data, (void *)pal_data, 1,
                   til_size, pal_size, BG_16COLORS, VRAM_ART_TILES);
     dmaCopyVram((u8 *)ui_box_tiles, VRAM_BOX_TILES, sizeof(ui_box_tiles));
+#ifdef HAVE_WOOD_TILES
+    upload_wood_tiles();
+#endif
     map_copy_patch_pal((const u8 *)map_data, map_size);
     bgInitMapSet(1, art_map_buf, map_size, SC_32x32, VRAM_ART_MAP);
     bgSetEnable(1);                      /* sleep's clear_bg() disables BG2 */
@@ -1504,8 +1533,11 @@ static void obj_set_upload(const u8 *til, u16 til_size,
  * subtile at (c, r) as tile base + c + 16*r, so one sprite spans 52
  * tiles with a 64-tile pitch. The sheet lives in ROM and only the
  * distinct sprites a screen actually shows are DMA'd into the
- * 4-slot window at VRAM_SPRITE_TILES (slot s = 64 tiles at word
- * 0x0800 + s*0x80, filling exactly 0x0800-0x1000). No screen shows
+ * 4-slot window at VRAM_PLANT_TILES: one 64-tile slot is 0x400
+ * words (64 tiles x 16 words), so slots sit at 0x0080, 0x0480,
+ * 0x0880, 0x0C00 - the last ending exactly at the 0x1000 art
+ * boundary, and slot 0 clears the droplet tiles at 0x0000.
+ * No screen shows
  * more than 4 distinct (family, stage) sprites. plant_gfx_load()
  * uploads only palette+OBSEL (OBJ_SIZE16_L32: LARGE = 32x32);
  * plant_window_load() uploads tiles. Both must run with the screen
@@ -1520,7 +1552,7 @@ static void plant_gfx_load(void)
     if (plant_gfx_loaded) return;
     dma7_cgram(&plant_stages_a_pal, 128,
                (u16)(&plant_stages_a_palend - &plant_stages_a_pal));
-    REG_OBSEL = OBJ_SIZE16_L32 | (u8)(VRAM_SPRITE_TILES >> 13);
+    REG_OBSEL = OBJ_SIZE16_L32 | (u8)(VRAM_PLANT_TILES >> 13);
     plant_gfx_loaded = 1;
     forest_gfx_loaded = 0;  /* plant palette just replaced the forest set */
     clearcut_gfx_loaded = 0;
@@ -1537,7 +1569,7 @@ static void plant_gfx_load(void)
 static const u8 * const plant_base_tab[2] = {
     &plant_stages_a_til, &plant_stages_b_til
 };
-static const u16 plant_dst_tab[4] = { 0x0800, 0x0880, 0x0900, 0x0980 };
+static const u16 plant_dst_tab[4] = { 0x0080, 0x0480, 0x0880, 0x0C00 };
 
 /* Upload distinct sheet indices idxs[0..n-1] (n <= PLANT_WIN_SLOTS)
  * into window slots 0..n-1. No-op when the window already holds exactly
@@ -1554,8 +1586,10 @@ static void plant_window_load(const u8 *idxs, u8 n)
     }
     for (i = 0; i < n; i++)
     {
+        /* 64 tiles x 32 B = 2048 B per slot (not 1024: that wrote
+         * only rows 0-1 and left rows 2-3 stale, Dec 21). */
         dma7_vram_off(plant_base_tab[idxs[i] >> 4],
-                (u16)((idxs[i] & 15) * 2048), plant_dst_tab[i], 1024);
+                (u16)((idxs[i] & 15) * 2048), plant_dst_tab[i], 2048);
         plant_win_idx[i] = idxs[i];
     }
     plant_win_n = n;
@@ -1729,7 +1763,7 @@ static const char *family_name[8] = {
 /* SPEC 6: species/stage -> sprite tile offset. Sheet index = family*4 +
  * stage (0 leaf cutting in a glass jar, 1 sprout, 2 young, 3 bloom).
  * The window loader uploads distinct indices into 64-tile slots at
- * VRAM_SPRITE_TILES, so the offset is SPRITE_TILE_BASE + 64*slot. */
+ * VRAM_PLANT_TILES, so the offset is (VRAM_PLANT_TILES/16) + 64*slot. */
 static u16 plant_gfx_offset(u8 species, u8 stage)
 {
 #ifdef HAVE_PLANT_SHEET
@@ -1742,8 +1776,8 @@ static u16 plant_gfx_offset(u8 species, u8 stage)
     idx = (u8)(fam * 4 + stage);
     for (i = 0; i < plant_win_n; i++)
         if (plant_win_idx[i] == idx)
-            return (u16)(SPRITE_TILE_BASE + 64 * i);
-    return SPRITE_TILE_BASE;   /* not window-loaded; should not happen */
+            return (u16)((VRAM_PLANT_TILES / 16) + 64 * i);
+    return (VRAM_PLANT_TILES / 16);   /* not window-loaded; should not happen */
 #else
     (void)species;
     (void)stage;
@@ -1935,6 +1969,9 @@ static void title_update(void)
                           BG_16COLORS, VRAM_TITLE_TILES);
             dmaCopyVram((u8 *)ui_box_tiles, VRAM_BOX_TILES,
                         sizeof(ui_box_tiles));   /* re-stamp panel tiles */
+#ifdef HAVE_WOOD_TILES
+            upload_wood_tiles();
+#endif
             {
                 const u8 *src = (const u8 *)&title_bg_map;
                 u16 size = (u16)((u8 *)&title_bg_mapend - (u8 *)&title_bg_map);
@@ -2221,6 +2258,17 @@ static void hub_main_update(void)
             u8 cx;
             char hdr[40];
             u8 hi;
+#ifdef HAVE_WOOD_TILES
+            /* Comfy-generated plank texture: top/bottom rows are
+             * texture tiles (cx-3 into the 32-wide strip); space
+             * cells in the glyph row use texture mid tiles. */
+            for (cx = 4; cx <= 27; cx++)
+            {
+                hmap[cx] = (u16)(WOOD_TOP_BASE + (cx - 3));
+                hmap[32 + cx] = (u16)(WOOD_MID_BASE + ((cx - 3) & 7));
+                hmap[64 + cx] = (u16)(WOOD_BOT_BASE + (cx - 3));
+            }
+#else
             for (cx = 4; cx <= 27; cx++)
             {
                 hmap[cx] = HDR_TOP;
@@ -2231,6 +2279,7 @@ static void hub_main_update(void)
                                 ((cx % 3) == 1) ? HDR_FILL_C : HDR_FILL;
                 hmap[64 + cx] = HDR_BOT;
             }
+#endif
             hmap[3] = HDR_END;          hmap[32 + 3] = HDR_END;
             hmap[64 + 3] = HDR_END;
             hmap[28] = HDR_END_R;          /* mirrored right cap */
@@ -3631,6 +3680,9 @@ int main(void)
     dmaCopyCGram((u8 *)text_pal_ext, 0, sizeof(text_pal_ext));
     dmaCopyVram((u8 *)ui_font_bin, VRAM_FONT_TILES, sizeof(ui_font_bin));
     dmaCopyVram((u8 *)ui_box_tiles, VRAM_BOX_TILES, sizeof(ui_box_tiles));
+#ifdef HAVE_WOOD_TILES
+    upload_wood_tiles();
+#endif
     dmaCopyVram((u8 *)ui_font_wood_bin, VRAM_HEADER_FONT_TILES,
                 sizeof(ui_font_wood_bin));
 

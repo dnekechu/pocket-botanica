@@ -71,3 +71,4 @@ tools/gfx4snes/build/*.o
 
 # emulator save files (local user data)
 *.srm
+game/res/ui_wood.inc

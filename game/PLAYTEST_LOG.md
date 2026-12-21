@@ -357,3 +357,21 @@ and Basement; panel dither reads as subtle gradient. ROM md5
    h=3, centered name, no dashes; h=4 only when announcing an
    unlock). Headless verified on Windowsill + Basement.
 ROM: 512 KB, md5 1f7feeca06cbd5d781d32bb981df0825.
+
+## Dec 21 — pot corruption root cause + wood banner Comfy pipeline
+
+Pots/jars squashed in Windowsill, corrupted in Basement (user
+screenshots, reproduced headless): the 64-tile pitch-64 repack was
+right, but plant_window_load DMA'd 1024 B per sprite - only 32 of
+64 tiles (rows 0-1); rows 2-3 stayed stale. Fixed: upload 2048 B.
+Window moved to VRAM 0x0080 (slots 0x0080/0x0480/0x0880/0x0C00,
+last ends exactly at 0x1000; clears the 8 droplet tiles at 0x0000).
+Headless: full 32x32 plants with jars/pots on Windowsill + Basement.
+
+Wood banner: Comfy job art/jobs/ui_wood_plank.json (seed 20260006,
+1152x96 plank strip) + tools/art/build_wood_tiles.py (area-average
+downscale to 256x24, quantize to wood indices 7-11, emits
+ui_wood.inc: top 32 + mid 8 + bot 32 tiles). HAVE_WOOD_TILES gated
+(VRAM 0x6C00, bases 448/480/488); fallback = programmatic HDR_*.
+Pipeline validated with a synthetic texture (textmap rows use
+texture tiles, caps intact); awaiting human comfy run.
